@@ -35,6 +35,20 @@ test('category: add with a picture, change, delete', async ({ page }) => {
   expect(await practice.row('categories', added.id)).toBeUndefined();
 });
 
+test('a category or subcategory with products is not deleted, and the admin reads why', async ({ page, allow }) => {
+  allow(/^409 DELETE .*categories/);
+  const products = await practice.rows('products');
+  await page.goto('/admin/categories');
+  await row(page, 'Food').getByRole('button', { name: 'Delete' }).click();
+  await confirm(page, 'Delete Category');
+  await toast(page, /still products/i);
+  await page.goto('/admin/categories/1');
+  await page.getByRole('button', { name: 'Delete' }).first().click();
+  await page.getByRole('dialog').getByRole('button', { name: /Delete/ }).click();
+  await toast(page, /still products/i);
+  expect(await practice.rows('products')).toEqual(products);
+});
+
 test('category search finds by name', async ({ page }) => {
   await page.goto('/admin/categories');
   await page.getByPlaceholder('Search categories...').fill('heav');
@@ -109,6 +123,14 @@ test('product: add with pictures and choices, change, delete', async ({ page }) 
   await confirm(page, /Delete/);
   await toast(page, /deleted/i);
   expect(await practice.row('products', added.id)).toBeUndefined();
+
+  // Put back from the recycle bin, complete.
+  await page.goto('/admin/trash');
+  await page.getByRole('button', { name: 'Restore Green Tea Deluxe' }).click();
+  await toast(page, /restored/i);
+  expect(await practice.row('products', added.id)).toMatchObject({ name: 'Green Tea Deluxe', image_url: added.image_url });
+  expect((await practice.rows('product_variants')).filter((choice) => choice.product_id === added.id)).toHaveLength(2);
+  await expect(page.getByText('No deleted products.')).toBeVisible();
 });
 
 test('product: a missing field is told, nothing is saved', async ({ page }) => {

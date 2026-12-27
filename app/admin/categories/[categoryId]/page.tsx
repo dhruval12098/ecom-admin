@@ -481,7 +481,7 @@ export default function CategoryDetailsPage() {
               <span>This action cannot be undone.</span>
             </div>
             <div className="text-sm text-slate-700">
-              Deleting <span className="font-semibold">{deleteTarget?.name}</span> will also delete the products listed below.
+              <span className="font-semibold">{deleteTarget?.name}</span> can only be deleted when it has no products.
             </div>
             <div className="border border-slate-200 rounded-lg max-h-56 overflow-auto">
               {deleteTarget?.products && deleteTarget.products.length > 0 ? (
@@ -497,7 +497,7 @@ export default function CategoryDetailsPage() {
               )}
             </div>
             <div className="text-xs text-muted-foreground">
-              If you want to keep these products, move them to another subcategory before deleting.
+              Products in this list must be moved to another subcategory first.
             </div>
           </div>
           <DialogFooter className="mt-4">

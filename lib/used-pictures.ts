@@ -7,6 +7,7 @@ const PLACES: Record<string, string[]> = {
   '/api/trends': ['image_url'],
   '/api/products': ['image_url'],
   '/api/product-images': ['image_url'],
+  '/api/deleted-products': ['pictures'],
   '/api/special-products': ['image_url'],
   '/api/special-categories': ['image_url'],
   '/api/special-subcategories': ['image_url'],
@@ -24,7 +25,7 @@ export const loadUsedPictures = async () => {
   const paths = await Promise.all(
     Object.entries(PLACES).map(async ([address, fields]) => {
       const rows = [(await readApi(address)) ?? []].flat();
-      return rows.flatMap((row) => fields.map((field) => toStoragePath(row?.[field])));
+      return rows.flatMap((row) => fields.flatMap((field) => [row?.[field]].flat().map(toStoragePath)));
     })
   );
   return new Set(paths.flat().filter(Boolean));

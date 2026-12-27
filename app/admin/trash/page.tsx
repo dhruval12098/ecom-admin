@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { DeletedProducts } from '@/components/admin/deleted-products';
 import { RecycleBin } from '@/components/admin/recycle-bin';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -397,6 +398,8 @@ export default function AdminTrashPage() {
           </table>
         </div>
       </div>
+
+      <DeletedProducts />
 
       <RecycleBin refreshKey={binVersion} onRestored={() => loadFolders([activeSection])} />
     </div>

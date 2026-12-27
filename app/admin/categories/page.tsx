@@ -424,8 +424,8 @@ export default function CategoriesPage() {
               <span className="flex items-start gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">
                 <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>
-                  Deleting this category will also delete all subcategories and products.
-                  For safety, move products to another category before deleting.
+                  Deleting this category also deletes its empty subcategories.
+                  A category that still has products cannot be deleted. Move those products first.
                 </span>
               </span>
             </AlertDialogDescription>

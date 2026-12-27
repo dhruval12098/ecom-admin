@@ -206,7 +206,7 @@ export default function ProductsPage() {
                       </Link>
                       <ConfirmDialog
                         title="Delete product?"
-                        description="This action cannot be undone."
+                        description="It leaves the shop. You can put it back, with its sizes and pictures, from the Recycle Bin."
                         confirmText={deletingId === product.id ? 'Deleting...' : 'Delete'}
                         confirmVariant="destructive"
                         onConfirm={() => handleDelete(product.id)}

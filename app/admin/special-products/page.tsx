@@ -177,7 +177,7 @@ export default function SpecialProductsPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Special Product?</AlertDialogTitle>
             <AlertDialogDescription>
-              This will permanently remove the special product.
+              It leaves the shop. You can put it back from the Recycle Bin.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
