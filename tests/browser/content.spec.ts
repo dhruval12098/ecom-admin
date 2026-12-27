@@ -142,6 +142,8 @@ test('about us: story, founder and leader', async ({ page }) => {
   await toast(page, 'Image uploaded');
   await page.getByRole('button', { name: 'Save All Changes' }).click();
   await expect.poll(async () => (await practice.rows('founders')).map((founder) => founder.name).sort()).toEqual(['Asha', 'Ravi']);
+  // The new founder is on the screen a moment after it is in the database.
+  await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(2);
   await page.getByRole('button', { name: 'Delete' }).last().click();
   await confirm(page, 'Delete');
   await expect.poll(async () => (await practice.rows('founders')).map((founder) => founder.name)).toEqual(['Asha']);
