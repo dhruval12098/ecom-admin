@@ -89,7 +89,7 @@ export function RecentOrdersTable() {
                 <td className="px-6 py-4 text-sm">
                   <Link
                     href={`/admin/orders/${order.id}`}
-                    className="text-primary hover:text-primary/80 font-medium"
+                    className="inline-block py-1 text-primary hover:text-primary/80 font-medium"
                   >
                     View
                   </Link>

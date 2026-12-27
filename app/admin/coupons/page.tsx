@@ -146,7 +146,7 @@ export default function CouponsPage() {
                   <td className="px-6 py-4 text-sm space-x-2">
                     <Link
                       href={`/admin/coupons/edit/${coupon.id}`}
-                      className="text-primary hover:text-primary/80 font-medium"
+                      className="inline-block py-1 text-primary hover:text-primary/80 font-medium"
                     >
                       Edit
                     </Link>
@@ -157,7 +157,7 @@ export default function CouponsPage() {
                       confirmVariant="destructive"
                       onConfirm={() => handleDelete(coupon.id)}
                       trigger={
-                        <button className="text-destructive hover:text-destructive/80 font-medium">
+                        <button className="inline-block py-1 text-destructive hover:text-destructive/80 font-medium">
                           Delete
                         </button>
                       }

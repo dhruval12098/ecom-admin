@@ -222,7 +222,7 @@ export default function PricingPage() {
                       <td className="px-6 py-4 text-sm space-x-2">
                         <Link
                           href={`/admin/pricing/edit/${item.id}`}
-                          className="text-primary hover:text-primary/80 font-medium"
+                          className="inline-block py-1 text-primary hover:text-primary/80 font-medium"
                         >
                           Edit
                         </Link>
@@ -233,7 +233,7 @@ export default function PricingPage() {
                           confirmVariant="destructive"
                           onConfirm={() => handleDelete(item.id)}
                           trigger={
-                            <button className="text-destructive hover:text-destructive/80 font-medium">
+                            <button className="inline-block py-1 text-destructive hover:text-destructive/80 font-medium">
                               Delete
                             </button>
                           }

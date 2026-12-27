@@ -135,7 +135,7 @@ export default function CustomersPage() {
                   <td className="px-4 py-2 text-[13px] space-x-2">
                     <Link
                       href={`/admin/customers/${customer.id}`}
-                      className="text-primary hover:text-primary/80 font-medium"
+                      className="inline-block py-1 text-primary hover:text-primary/80 font-medium"
                     >
                       View
                     </Link>

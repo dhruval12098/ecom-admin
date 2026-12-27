@@ -200,7 +200,7 @@ export default function ProductsPage() {
                     <td className="px-4 py-2 text-[13px] space-x-2">
                       <Link
                         href={`/admin/products/edit/${product.id}`}
-                        className="text-primary hover:text-primary/80 font-medium"
+                        className="inline-block py-1 text-primary hover:text-primary/80 font-medium"
                       >
                         Edit
                       </Link>
@@ -213,7 +213,7 @@ export default function ProductsPage() {
                         disabled={deletingId === product.id}
                         trigger={
                           <button
-                            className="text-destructive hover:text-destructive/80 font-medium disabled:opacity-60"
+                            className="inline-block py-1 text-destructive hover:text-destructive/80 font-medium disabled:opacity-60"
                             disabled={deletingId === product.id}
                           >
                             {deletingId === product.id ? 'Deleting...' : 'Delete'}
