@@ -1,15 +1,16 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { showError } from '@/lib/show-error';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { ArrowLeft, Plus, Upload, X, AlertTriangle } from 'lucide-react';
+import { ArrowLeft, Plus, Upload, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { slugify } from '@/lib/slugify';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -51,7 +52,7 @@ export default function CategoryDetailsPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
+        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           const cat = result.data.find((c: any) => String(c.id) === categoryId);
@@ -65,11 +66,7 @@ export default function CategoryDetailsPage() {
           }
         }
       } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to load category.',
-          variant: 'destructive',
-        });
+        showError('Failed to load category', error);
       }
     };
     if (categoryId) {
@@ -95,7 +92,7 @@ export default function CategoryDetailsPage() {
       formData.append('file', file);
       formData.append('fileName', file.name);
       formData.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/subcategories/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/subcategories/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -110,11 +107,7 @@ export default function CategoryDetailsPage() {
         throw new Error(result.error || 'Upload failed');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Image upload failed.',
-        variant: 'destructive',
-      });
+      showError('Image upload failed', error);
     } finally {
       setIsUploading(false);
     }
@@ -138,7 +131,7 @@ export default function CategoryDetailsPage() {
       formData.append('file', file);
       formData.append('fileName', file.name);
       formData.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/subcategories/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/subcategories/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -153,11 +146,7 @@ export default function CategoryDetailsPage() {
         throw new Error(result.error || 'Upload failed');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Image upload failed.',
-        variant: 'destructive',
-      });
+      showError('Image upload failed', error);
     } finally {
       setIsUploading(false);
     }
@@ -176,7 +165,7 @@ export default function CategoryDetailsPage() {
     const slug = slugify(newSub.slug || newSub.name);
     setIsSavingSub(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/subcategories`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/subcategories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -199,11 +188,7 @@ export default function CategoryDetailsPage() {
         throw new Error(result.error || 'Create failed');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to add subcategory.',
-        variant: 'destructive',
-      });
+      showError('Failed to add subcategory', error);
     } finally {
       setIsSavingSub(false);
     }
@@ -221,7 +206,7 @@ export default function CategoryDetailsPage() {
     }
     const slug = slugify(editSub.slug || editSub.name);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/subcategories/${editingSubId}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/subcategories/${editingSubId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -251,11 +236,7 @@ export default function CategoryDetailsPage() {
         throw new Error(result.error || 'Update failed');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to update subcategory.',
-        variant: 'destructive',
-      });
+      showError('Failed to update subcategory', error);
     }
   };
 
@@ -273,7 +254,7 @@ export default function CategoryDetailsPage() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/subcategories/${deleteTarget.id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/subcategories/${deleteTarget.id}`, {
         method: 'DELETE',
       });
       const result = await response.json();
@@ -285,25 +266,21 @@ export default function CategoryDetailsPage() {
         description: 'Subcategory removed successfully.',
       });
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to delete subcategory.',
-        variant: 'destructive',
-      });
+      showError('Failed to delete subcategory', error);
     } finally {
       setIsDeleting(false);
     }
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         <div className="flex items-center gap-4">
-          <Link href="/admin/categories">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/categories">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">{categoryName}</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage subcategories</p>
@@ -319,8 +296,8 @@ export default function CategoryDetailsPage() {
         {isAdding && (
           <Card className="p-6 space-y-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Subcategory Name</label>
-              <input
+              <label htmlFor="subcategory-name" className="block text-sm font-medium text-foreground mb-2">Subcategory Name</label>
+              <input id="subcategory-name"
                 type="text"
                 value={newSub.name}
                 onChange={(e) => setNewSub({ ...newSub, name: e.target.value })}
@@ -328,8 +305,8 @@ export default function CategoryDetailsPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Slug (optional)</label>
-              <input
+              <label htmlFor="slug-optional" className="block text-sm font-medium text-foreground mb-2">Slug (optional)</label>
+              <input id="slug-optional"
                 type="text"
                 value={newSub.slug}
                 onChange={(e) => setNewSub({ ...newSub, slug: e.target.value })}
@@ -337,12 +314,12 @@ export default function CategoryDetailsPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Image</label>
+              <label htmlFor="image" className="block text-sm font-medium text-foreground mb-2">Image</label>
               <div className="border-2 border-dashed border-border rounded-lg p-6 text-center">
                 <Upload className="w-6 h-6 text-muted-foreground mx-auto mb-2" />
-                <input
+                <input id="image"
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                   onChange={handleImageUpload}
                   disabled={isUploading}
                 />
@@ -376,12 +353,12 @@ export default function CategoryDetailsPage() {
                     {sub.image_url ? (
                       <img src={sub.image_url} alt={sub.name} className="h-full w-full object-cover" />
                     ) : (
-                      <span className="text-xs text-slate-500">No Img</span>
+                      <span className="text-xs text-muted-foreground">No Img</span>
                     )}
                   </div>
                   <div>
                     <div className="text-sm font-semibold text-slate-900">{sub.name}</div>
-                    <div className="text-xs text-slate-500">{sub.slug}</div>
+                    <div className="text-xs text-muted-foreground">{sub.slug}</div>
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
@@ -432,8 +409,8 @@ export default function CategoryDetailsPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Subcategory Name</label>
-              <input
+              <label htmlFor="subcategory-name-2" className="block text-xs font-medium text-foreground mb-2">Subcategory Name</label>
+              <input id="subcategory-name-2"
                 type="text"
                 value={editSub.name}
                 onChange={(e) => setEditSub({ ...editSub, name: e.target.value })}
@@ -441,8 +418,8 @@ export default function CategoryDetailsPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Slug (optional)</label>
-              <input
+              <label htmlFor="slug-optional-2" className="block text-xs font-medium text-foreground mb-2">Slug (optional)</label>
+              <input id="slug-optional-2"
                 type="text"
                 value={editSub.slug}
                 onChange={(e) => setEditSub({ ...editSub, slug: e.target.value })}
@@ -457,7 +434,7 @@ export default function CategoryDetailsPage() {
                     Choose File
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                       onChange={handleEditImageUpload}
                       disabled={isUploading}
                       className="sr-only"
@@ -500,7 +477,7 @@ export default function CategoryDetailsPage() {
           </DialogHeader>
           <div className="space-y-3">
             <div className="flex items-start gap-2 text-sm text-slate-700">
-              <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-500" />
+              <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-700" />
               <span>This action cannot be undone.</span>
             </div>
             <div className="text-sm text-slate-700">
@@ -516,10 +493,10 @@ export default function CategoryDetailsPage() {
                   ))}
                 </ul>
               ) : (
-                <div className="px-4 py-3 text-sm text-slate-500">No products found in this subcategory.</div>
+                <div className="px-4 py-3 text-sm text-muted-foreground">No products found in this subcategory.</div>
               )}
             </div>
-            <div className="text-xs text-slate-500">
+            <div className="text-xs text-muted-foreground">
               If you want to keep these products, move them to another subcategory before deleting.
             </div>
           </div>
@@ -537,6 +514,6 @@ export default function CategoryDetailsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </>
   );
 }

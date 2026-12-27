@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { useEffect, useState } from 'react';
 import { formatCurrency } from '@/lib/currency';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -13,12 +14,12 @@ export function RecentOrdersTable() {
   useEffect(() => {
     const fetchOrders = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/orders`);
+        const response = await apiFetch(`${API_BASE_URL}/api/orders?page=1&pageSize=5`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
-          setOrders(result.data.slice(0, 5));
+          setOrders(result.data);
         }
-      } catch (e) {
+      } catch {
         // keep UI stable on failure
       } finally {
         setIsLoading(false);

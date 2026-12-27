@@ -3,12 +3,13 @@
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { ArrowLeft, Plus, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -68,7 +69,7 @@ export default function SpecialSubcategoriesPage() {
       formDataUpload.append('file', file);
       formDataUpload.append('fileName', file.name);
       formDataUpload.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/special-subcategories/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-subcategories/upload`, {
         method: 'POST',
         body: formDataUpload
       });
@@ -91,29 +92,25 @@ export default function SpecialSubcategoriesPage() {
   useEffect(() => {
     const fetchCategory = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-categories`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           const found = result.data.find((c: SpecialCategory) => String(c.id) === String(categoryId));
           if (found) setCategoryName(found.name);
         }
-      } catch {
-        // ignore
+      } catch (error) {
+        showError('Could not load the category', error);
       }
     };
     const fetchSubcategories = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-subcategories?categoryId=${categoryId}`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-subcategories?categoryId=${categoryId}`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSubcategories(result.data);
         }
       } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to load special subcategories.',
-          variant: 'destructive'
-        });
+        showError('Failed to load special subcategories', error);
       }
     };
     if (categoryId) {
@@ -133,7 +130,7 @@ export default function SpecialSubcategoriesPage() {
     }
     setIsSaving(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/special-subcategories`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-subcategories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -151,12 +148,8 @@ export default function SpecialSubcategoriesPage() {
       setNewSubImageUrl('');
       setIsAdding(false);
       toast({ title: 'Success', description: 'Subcategory added.' });
-    } catch {
-      toast({
-        title: 'Error',
-        description: 'Failed to add subcategory.',
-        variant: 'destructive'
-      });
+    } catch (error) {
+      showError('Failed to add subcategory', error);
     } finally {
       setIsSaving(false);
     }
@@ -185,7 +178,7 @@ export default function SpecialSubcategoriesPage() {
     }
     setIsSaving(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/special-subcategories/${editingId}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-subcategories/${editingId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -205,12 +198,8 @@ export default function SpecialSubcategoriesPage() {
       setEditingId(null);
       setEditSubImageUrl('');
       toast({ title: 'Success', description: 'Subcategory updated.' });
-    } catch {
-      toast({
-        title: 'Error',
-        description: 'Failed to update subcategory.',
-        variant: 'destructive'
-      });
+    } catch (error) {
+      showError('Failed to update subcategory', error);
     } finally {
       setIsSaving(false);
     }
@@ -230,7 +219,7 @@ export default function SpecialSubcategoriesPage() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/special-subcategories/${deleteTarget.id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-subcategories/${deleteTarget.id}`, {
         method: 'DELETE'
       });
       const result = await response.json();
@@ -238,26 +227,22 @@ export default function SpecialSubcategoriesPage() {
       setSubcategories((prev) => prev.filter((s) => s.id !== deleteTarget.id));
       closeDeleteModal();
       toast({ title: 'Deleted', description: 'Subcategory removed.' });
-    } catch {
-      toast({
-        title: 'Error',
-        description: 'Failed to delete subcategory.',
-        variant: 'destructive'
-      });
+    } catch (error) {
+      showError('Failed to delete subcategory', error);
     } finally {
       setIsDeleting(false);
     }
   };
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         <div className="flex items-center gap-4">
-          <Link href="/admin/special-categories">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/special-categories">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">{categoryName}</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage special subcategories</p>
@@ -273,24 +258,24 @@ export default function SpecialSubcategoriesPage() {
         {isAdding && (
           <Card className="p-6 space-y-4">
             <div className="space-y-3">
-              <label className="block text-sm font-medium text-foreground">Subcategory Image</label>
+              <label htmlFor="subcategory-image" className="block text-sm font-medium text-foreground">Subcategory Image</label>
               <div className="rounded-lg border-2 border-dashed border-border p-5 text-center">
                 <Upload className="mx-auto mb-2 w-6 h-6 text-muted-foreground" />
                 <p className="text-sm font-medium text-foreground">Upload an image for this subcategory</p>
                 <p className="text-xs text-muted-foreground mt-1">Shown in the frontend nav and subcategory cards</p>
-                <input
+                <input id="subcategory-image"
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                   onChange={(e) => handleImageUpload(e, 'new')}
-                  className="mt-3"
+                  className="mt-3 w-full"
                   disabled={isUploading}
                 />
                 {newSubImageUrl && <p className="text-xs text-muted-foreground mt-2">Image selected</p>}
               </div>
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Subcategory Name</label>
-              <input
+              <label htmlFor="subcategory-name" className="block text-sm font-medium text-foreground mb-2">Subcategory Name</label>
+              <input id="subcategory-name"
                 type="text"
                 value={newSub.name}
                 onChange={(e) => setNewSub({ ...newSub, name: e.target.value })}
@@ -298,8 +283,8 @@ export default function SpecialSubcategoriesPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Description</label>
-              <textarea
+              <label htmlFor="description" className="block text-sm font-medium text-foreground mb-2">Description</label>
+              <textarea id="description"
                 value={newSub.description}
                 onChange={(e) => setNewSub({ ...newSub, description: e.target.value })}
                 rows={3}
@@ -307,8 +292,8 @@ export default function SpecialSubcategoriesPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Status</label>
-              <select
+              <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
+              <select id="status"
                 value={newSub.status}
                 onChange={(e) => setNewSub({ ...newSub, status: e.target.value })}
                 className="w-full px-4 py-2 rounded-md bg-background border border-border"
@@ -343,8 +328,8 @@ export default function SpecialSubcategoriesPage() {
                       />
                     </div>
                   )}
-                  <div className="text-xs text-slate-500">{sub.description || 'No description'}</div>
-                  <div className="text-xs text-slate-500 mt-1 capitalize">{sub.status || 'active'}</div>
+                  <div className="text-xs text-muted-foreground">{sub.description || 'No description'}</div>
+                  <div className="text-xs text-muted-foreground mt-1 capitalize">{sub.status || 'active'}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <Button
@@ -377,12 +362,12 @@ export default function SpecialSubcategoriesPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div className="space-y-3">
-              <label className="block text-xs font-medium text-foreground">Subcategory Image</label>
+              <label htmlFor="subcategory-image-2" className="block text-xs font-medium text-foreground">Subcategory Image</label>
               <div className="rounded-lg border-2 border-dashed border-border p-4 text-center">
                 <Upload className="mx-auto mb-2 w-5 h-5 text-muted-foreground" />
-                <input
+                <input id="subcategory-image-2"
                   type="file"
-                  accept="image/*"
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                   onChange={(e) => handleImageUpload(e, 'edit')}
                   disabled={isUploading}
                 />
@@ -394,8 +379,8 @@ export default function SpecialSubcategoriesPage() {
               </div>
             </div>
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Subcategory Name</label>
-              <input
+              <label htmlFor="subcategory-name-2" className="block text-xs font-medium text-foreground mb-2">Subcategory Name</label>
+              <input id="subcategory-name-2"
                 type="text"
                 value={editSub.name}
                 onChange={(e) => setEditSub({ ...editSub, name: e.target.value })}
@@ -403,8 +388,8 @@ export default function SpecialSubcategoriesPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Description</label>
-              <textarea
+              <label htmlFor="description-2" className="block text-xs font-medium text-foreground mb-2">Description</label>
+              <textarea id="description-2"
                 value={editSub.description}
                 onChange={(e) => setEditSub({ ...editSub, description: e.target.value })}
                 rows={3}
@@ -412,8 +397,8 @@ export default function SpecialSubcategoriesPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Status</label>
-              <select
+              <label htmlFor="status-2" className="block text-xs font-medium text-foreground mb-2">Status</label>
+              <select id="status-2"
                 value={editSub.status}
                 onChange={(e) => setEditSub({ ...editSub, status: e.target.value })}
                 className="w-full px-3 py-2 rounded-md bg-background border border-border text-sm"
@@ -452,6 +437,6 @@ export default function SpecialSubcategoriesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </>
   );
 }

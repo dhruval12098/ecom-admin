@@ -3,11 +3,12 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Plus, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { slugify } from '@/lib/slugify';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -53,7 +54,7 @@ export default function AddSpecialCategoryPage() {
       formData.append('fileName', `${Date.now()}-${file.name}`);
       formData.append('contentType', file.type);
       formData.append('folder', 'special-categories');
-      const response = await fetch(`${API_BASE_URL}/api/storage`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/storage`, {
         method: 'POST',
         body: formData
       });
@@ -73,7 +74,7 @@ export default function AddSpecialCategoryPage() {
   };
 
   const addLabel = () => {
-    if (!labelDraft.name.trim()) return;
+    if (!labelDraft.name.trim()) return showError('Label not added', 'Enter a name for the label.');
     setLabels((prev) => [
       ...prev,
       { name: labelDraft.name.trim(), color: labelDraft.color, is_active: labelDraft.is_active }
@@ -100,7 +101,7 @@ export default function AddSpecialCategoryPage() {
         image_url: imageUrl || null,
         status: form.status || 'active'
       };
-      const response = await fetch(`${API_BASE_URL}/api/special-categories`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-categories`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -111,7 +112,7 @@ export default function AddSpecialCategoryPage() {
       if (createdCategory?.id && labels.length > 0) {
         await Promise.allSettled(
           labels.map((label) =>
-            fetch(`${API_BASE_URL}/api/special-category-labels`, {
+            apiFetch(`${API_BASE_URL}/api/special-category-labels`, {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body: JSON.stringify({
@@ -138,155 +139,153 @@ export default function AddSpecialCategoryPage() {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-3xl">
-        <div className="flex items-center gap-4">
+    <div className="space-y-6 max-w-3xl">
+      <div className="flex items-center gap-4">
+        <Button aria-label="Back" variant="outline" size="icon" asChild>
           <Link href="/admin/special-categories">
-            <Button variant="outline" size="icon">
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Add Special Category</h1>
-            <p className="text-muted-foreground text-sm mt-1">Create a special menu category</p>
-          </div>
+        </Button>
+        <div>
+          <h1 className="text-3xl font-semibold text-foreground">Add Special Category</h1>
+          <p className="text-muted-foreground text-sm mt-1">Create a special menu category</p>
         </div>
+      </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Name</label>
+      <div className="grid gap-4 md:grid-cols-2">
+        <div>
+          <label htmlFor="name" className="block text-sm font-medium text-foreground mb-2">Name</label>
+          <input id="name"
+            type="text"
+            value={form.name}
+            onChange={(e) => handleChange('name', e.target.value)}
+            placeholder="Weekly Specials"
+            className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label htmlFor="description" className="block text-sm font-medium text-foreground mb-2">Description</label>
+          <textarea id="description"
+            value={form.description}
+            onChange={(e) => handleChange('description', e.target.value)}
+            rows={3}
+            className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label htmlFor="pickup-address" className="block text-sm font-medium text-foreground mb-2">Pickup Address</label>
+          <input id="pickup-address"
+            type="text"
+            value={form.pickup_address}
+            onChange={(e) => handleChange('pickup_address', e.target.value)}
+            placeholder="Koningin Astridlaan 210, Gent"
+            className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
+          />
+        </div>
+        <div className="md:col-span-2">
+          <label className="block text-sm font-medium text-foreground mb-2">Category Image</label>
+          <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-3 text-sm text-foreground hover:bg-muted/50">
+            <Upload className="h-4 w-4" />
+            {isUploadingImage ? 'Uploading...' : imageUrl ? 'Replace image' : 'Upload image'}
             <input
+              type="file"
+              className="hidden"
+              accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+              disabled={isSaving || isUploadingImage}
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                if (file) uploadImage(file);
+                e.currentTarget.value = '';
+              }}
+            />
+          </label>
+          {imageUrl && (
+            <div className="mt-3 flex items-center gap-3">
+              <img src={imageUrl} alt="Category preview" className="h-16 w-24 rounded-md border border-border object-cover" />
+              <button type="button" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setImageUrl('')}>
+                Remove image
+              </button>
+            </div>
+          )}
+        </div>
+        <div>
+          <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
+          <select id="status"
+            value={form.status}
+            onChange={(e) => handleChange('status', e.target.value)}
+            className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
+          >
+            <option value="active">Active</option>
+            <option value="inactive">Inactive</option>
+          </select>
+        </div>
+      </div>
+
+      <div className="rounded-lg border border-border bg-background p-4 space-y-3">
+        <div className="flex items-center gap-2">
+          <Plus className="w-4 h-4 text-muted-foreground" />
+          <div className="text-sm font-semibold text-foreground">Label Tags</div>
+        </div>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="md:col-span-2">
+            <label htmlFor="label-name" className="block text-xs font-medium text-foreground mb-2">Label Name</label>
+            <input id="label-name"
               type="text"
-              value={form.name}
-              onChange={(e) => handleChange('name', e.target.value)}
-              placeholder="Weekly Specials"
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
+              value={labelDraft.name}
+              onChange={(e) => setLabelDraft((prev) => ({ ...prev, name: e.target.value }))}
+              placeholder="Veg, Bestseller"
+              className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground"
             />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-foreground mb-2">Description</label>
-            <textarea
-              value={form.description}
-              onChange={(e) => handleChange('description', e.target.value)}
-              rows={3}
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-foreground mb-2">Pickup Address</label>
-            <input
-              type="text"
-              value={form.pickup_address}
-              onChange={(e) => handleChange('pickup_address', e.target.value)}
-              placeholder="Koningin Astridlaan 210, Gent"
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
-            />
-          </div>
-          <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-foreground mb-2">Category Image</label>
-            <label className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-dashed border-border px-4 py-3 text-sm text-foreground hover:bg-muted/50">
-              <Upload className="h-4 w-4" />
-              {isUploadingImage ? 'Uploading...' : imageUrl ? 'Replace image' : 'Upload image'}
-              <input
-                type="file"
-                className="hidden"
-                accept="image/*"
-                disabled={isSaving || isUploadingImage}
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) uploadImage(file);
-                  e.currentTarget.value = '';
-                }}
-              />
-            </label>
-            {imageUrl && (
-              <div className="mt-3 flex items-center gap-3">
-                <img src={imageUrl} alt="Category preview" className="h-16 w-24 rounded-md border border-border object-cover" />
-                <button type="button" className="text-sm text-muted-foreground hover:text-foreground" onClick={() => setImageUrl('')}>
-                  Remove image
-                </button>
-              </div>
-            )}
           </div>
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Status</label>
-            <select
-              value={form.status}
-              onChange={(e) => handleChange('status', e.target.value)}
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
+            <label htmlFor="color" className="block text-xs font-medium text-foreground mb-2">Color</label>
+            <input id="color"
+              type="color"
+              value={labelDraft.color}
+              onChange={(e) => setLabelDraft((prev) => ({ ...prev, color: e.target.value }))}
+              className="h-10 w-full rounded-md border border-border bg-background px-2"
+            />
+          </div>
+          <div>
+            <label htmlFor="status-2" className="block text-xs font-medium text-foreground mb-2">Status</label>
+            <select id="status-2"
+              value={labelDraft.is_active ? 'active' : 'inactive'}
+              onChange={(e) => setLabelDraft((prev) => ({ ...prev, is_active: e.target.value === 'active' }))}
+              className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>
             </select>
           </div>
         </div>
-
-        <div className="rounded-lg border border-border bg-background p-4 space-y-3">
-          <div className="flex items-center gap-2">
-            <Plus className="w-4 h-4 text-muted-foreground" />
-            <div className="text-sm font-semibold text-foreground">Label Tags</div>
-          </div>
-          <div className="grid gap-3 md:grid-cols-3">
-            <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-foreground mb-2">Label Name</label>
-              <input
-                type="text"
-                value={labelDraft.name}
-                onChange={(e) => setLabelDraft((prev) => ({ ...prev, name: e.target.value }))}
-                placeholder="Veg, Bestseller"
-                className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Color</label>
-              <input
-                type="color"
-                value={labelDraft.color}
-                onChange={(e) => setLabelDraft((prev) => ({ ...prev, color: e.target.value }))}
-                className="h-10 w-full rounded-md border border-border bg-background px-2"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Status</label>
-              <select
-                value={labelDraft.is_active ? 'active' : 'inactive'}
-                onChange={(e) => setLabelDraft((prev) => ({ ...prev, is_active: e.target.value === 'active' }))}
-                className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground"
-              >
-                <option value="active">Active</option>
-                <option value="inactive">Inactive</option>
-              </select>
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <Button type="button" onClick={addLabel}>
-              Add Label
-            </Button>
-          </div>
-          {labels.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {labels.map((label, idx) => (
-                <div key={`${label.name}-${idx}`} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs">
-                  <span className="inline-flex h-3 w-3 rounded-full" style={{ backgroundColor: label.color || '#166534' }} />
-                  <span>{label.name}</span>
-                  <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => removeLabel(idx)}>
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
         <div className="flex items-center gap-2">
-          <Button onClick={handleCreate} disabled={isSaving}>
-            {isSaving ? 'Saving...' : 'Create'}
+          <Button type="button" onClick={addLabel}>
+            Add Label
           </Button>
-          <Link href="/admin/special-categories">
-            <Button variant="outline">Cancel</Button>
-          </Link>
         </div>
+        {labels.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {labels.map((label, idx) => (
+              <div key={`${label.name}-${idx}`} className="inline-flex items-center gap-2 rounded-full border border-border px-3 py-1 text-xs">
+                <span className="inline-flex h-3 w-3 rounded-full" style={{ backgroundColor: label.color || '#166534' }} />
+                <span>{label.name}</span>
+                <button type="button" className="text-muted-foreground hover:text-foreground" onClick={() => removeLabel(idx)}>
+                  Remove
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </div>
-    </AdminLayout>
+
+      <div className="flex items-center gap-2">
+        <Button onClick={handleCreate} disabled={isSaving}>
+          {isSaving ? 'Saving...' : 'Create'}
+        </Button>
+        <Button variant="outline" asChild>
+          <Link href="/admin/special-categories">Cancel</Link>
+        </Button>
+      </div>
+    </div>
   );
 }

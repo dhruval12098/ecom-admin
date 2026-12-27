@@ -1,6 +1,5 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Badge } from '@/components/ui/badge';
 import { AlertCircle, ArrowLeft, Pencil, Save, X } from 'lucide-react';
 import Link from 'next/link';
@@ -32,7 +31,7 @@ export default function InventoryDetailPage() {
       setIsLoading(true);
       setError(null);
       if (!id) return;
-      const response = await fetch(`${API_BASE_URL}/api/products/${id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/products/${id}`, {
         headers: { 'ngrok-skip-browser-warning': 'true' }
       });
       const result = await response.json();
@@ -109,7 +108,7 @@ export default function InventoryDetailPage() {
     if (isSaving) return;
     setIsSaving(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/products/variants/${variant.id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/api/products/variants/${variant.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -153,7 +152,7 @@ export default function InventoryDetailPage() {
     if (isSaving) return;
     setIsSaving(true);
     try {
-      const res = await fetch(`${API_BASE_URL}/api/inventory/${id}`, {
+      const res = await apiFetch(`${API_BASE_URL}/api/inventory/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -178,8 +177,7 @@ export default function InventoryDetailPage() {
   };
 
   return (
-    <AdminLayout>
-      <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading />}>
         <div className="space-y-6 text-[13px]">
           <div className="flex items-center justify-between">
             <div>
@@ -194,7 +192,7 @@ export default function InventoryDetailPage() {
 
           {error && (
             <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900 rounded-lg p-4 flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-red-600 dark:text-red-500 mt-0.5 flex-shrink-0" />
+              <AlertCircle className="w-5 h-5 text-red-700 dark:text-red-500 mt-0.5 flex-shrink-0" />
               <div>
                 <p className="font-semibold text-red-900 dark:text-red-100">Unable to load</p>
                 <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
@@ -405,7 +403,7 @@ export default function InventoryDetailPage() {
           )}
         </div>
       </Suspense>
-    </AdminLayout>
   );
 }
 
+import { apiFetch } from '@/lib/api-client';

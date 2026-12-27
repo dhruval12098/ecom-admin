@@ -1,76 +1,96 @@
 'use client';
 
-import React, { Suspense, useEffect, useState } from "react"
-import dynamic from 'next/dynamic';
-import { useRouter } from 'next/navigation';
+import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Sidebar } from './sidebar';
+import { Topbar } from './topbar';
+import { API_BASE_URL, apiFetch, getAdminToken } from '@/lib/api-client';
+import { isOwnerPage, saveAdminRole, useIsOwner } from '@/lib/admin-role';
+import { cn } from '@/lib/utils';
 
-import { Providers } from '@/app/providers';
+const SMALL_KEY = 'adminMenuSmall';
 
-const Sidebar = dynamic(() => import('./sidebar').then((mod) => mod.Sidebar), {
-  ssr: false,
-  loading: () => <div className="admin-sidebar-skeleton" aria-hidden="true" />,
-});
-
-const Topbar = dynamic(() => import('./topbar').then((mod) => mod.Topbar), {
-  ssr: false,
-  loading: () => <div className="admin-topbar-skeleton" aria-hidden="true" />,
-});
-
-export function AdminLayout({ children }: { children: React.ReactNode }) {
-  const [mounted, setMounted] = useState(false);
-  const [authChecked, setAuthChecked] = useState(false);
+/** The menu and top bar around every page. Waits until it is known that someone is logged in. */
+export function AdminLayout({ children }: { children: ReactNode }) {
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
   const router = useRouter();
 
   useEffect(() => {
-    setMounted(true);
-  }, []);
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let isGone = false;
 
-  useEffect(() => {
-    const checkAuth = async () => {
-      if (typeof window === 'undefined') return;
-      const token = localStorage.getItem('admin_token');
-      if (!token) {
+    const checkLogin = async () => {
+      if (!getAdminToken()) {
         router.replace('/admin/login');
         return;
       }
       try {
-        const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
-        const res = await fetch(`${API_BASE_URL}/api/admin-auth/me`, {
-          headers: { Authorization: `Bearer ${token}` }
-        });
-        if (!res.ok) throw new Error('Unauthorized');
-        setAuthChecked(true);
-      } catch (e) {
-        localStorage.removeItem('admin_token');
-        localStorage.removeItem('admin_email');
-        router.replace('/admin/login');
+        // When the login has ended, apiFetch goes to the login page by itself.
+        const response = await apiFetch(`${API_BASE_URL}/api/admin-auth/me`);
+        if (isGone || response.status === 401) return;
+        if (!response.ok) throw new Error(`Login check answered ${response.status}`);
+        const result = await response.json();
+        if (isGone) return;
+        saveAdminRole(result?.data?.role);
+        setIsLoggedIn(true);
+      } catch {
+        // The backend could not be reached. That is no reason to log anyone out, so ask again.
+        if (!isGone) retry = setTimeout(checkLogin, 3000);
       }
     };
 
-    checkAuth();
+    checkLogin();
+    return () => {
+      isGone = true;
+      clearTimeout(retry);
+    };
   }, [router]);
 
-  if (!mounted || !authChecked) {
-    return (
-      <div className="admin-shell-loading" aria-hidden="true">
-        <div className="admin-sidebar-skeleton" />
-        <div className="admin-topbar-skeleton" />
-        <main className="ml-60 mt-16 p-6 bg-background min-h-screen">
-          <div className="admin-content-skeleton" />
-        </main>
-      </div>
-    );
-  }
+  if (isLoggedIn) return <Frame>{children}</Frame>;
+  return (
+    <div className="admin-shell-loading" aria-hidden="true">
+      <div className="admin-sidebar-skeleton" />
+      <div className="admin-topbar-skeleton" />
+      <main className="mt-16 min-h-screen bg-background p-4 sm:p-6 lg:ml-60">
+        <div className="admin-content-skeleton" />
+      </main>
+    </div>
+  );
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const isOwner = useIsOwner();
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isSmall, setIsSmall] = useState(() => localStorage.getItem(SMALL_KEY) === '1');
+  const openMenu = useCallback(() => setIsMenuOpen(true), []);
+  const closeMenu = useCallback(() => setIsMenuOpen(false), []);
+  const toggleSmall = useCallback(() => setIsSmall((small) => !small), []);
+
+  useEffect(() => localStorage.setItem(SMALL_KEY, isSmall ? '1' : '0'), [isSmall]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 'b') return;
+      event.preventDefault();
+      toggleSmall();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [toggleSmall]);
 
   return (
-    <Providers>
-      <Sidebar />
-      <Topbar />
-      <main className="mt-16 p-6 bg-background min-h-screen ml-60">
+    <>
+      <Sidebar isOpen={isMenuOpen} isSmall={isSmall} onClose={closeMenu} />
+      <Topbar isSmall={isSmall} onMenu={openMenu} onToggleSmall={toggleSmall} />
+      {/* The page takes its new width in one step. Sliding it along would make long tables stutter. */}
+      <main className={cn('mt-16 min-h-screen bg-background p-4 sm:p-6', isSmall ? 'lg:ml-15' : 'lg:ml-60')}>
         <Suspense fallback={<div className="admin-content-skeleton" />}>
-          <div className="page-fade-in">{children}</div>
+          <div key={pathname} className="page-fade-in">
+            {isOwner || !isOwnerPage(pathname) ? children : <p>Only the shop owner can open this page.</p>}
+          </div>
         </Suspense>
       </main>
-    </Providers>
+    </>
   );
 }

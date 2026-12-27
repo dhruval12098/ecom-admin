@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,6 +11,7 @@ import { useState, useEffect } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import Link from 'next/link';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -31,7 +32,7 @@ export default function OurStoryPage() {
   useEffect(() => {
     const fetchStory = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/about-story`);
+        const response = await apiFetch(`${API_BASE_URL}/api/about-story`);
         const result = await response.json();
         
         if (result.success && result.data) {
@@ -48,11 +49,7 @@ export default function OurStoryPage() {
         }
       } catch (error) {
         console.error('Error fetching story:', error);
-        toast({
-          title: "Error",
-          description: "Failed to load story content",
-          variant: "destructive",
-        });
+        showError('Failed to load story content', error);
       } finally {
         setIsLoading(false);
       }
@@ -82,7 +79,7 @@ export default function OurStoryPage() {
       const formData = new FormData();
       formData.append('file', file);
 
-      const response = await fetch(`${API_BASE_URL}/api/about-story/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/about-story/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -135,7 +132,7 @@ export default function OurStoryPage() {
     });
     
     try {
-      const response = await fetch(`${API_BASE_URL}/api/about-story`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/about-story`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -176,119 +173,117 @@ export default function OurStoryPage() {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
-        <div className="flex items-center justify-between">
-          <div>
-            <Button variant="outline" size="sm" asChild className="mb-3 gap-2">
-              <Link href="/admin/content?tab=about">
-                <ArrowLeft className="w-4 h-4" />
-                Back to About
-              </Link>
-            </Button>
-            <h1 className="text-3xl font-bold text-foreground">Manage Our Story</h1>
-            <p className="text-muted-foreground mt-1">Edit the description and image for the "Our Story" section on the frontend.</p>
-          </div>
+    <div className="space-y-6">
+      <div className="flex items-center justify-between">
+        <div>
+          <Button variant="outline" size="sm" asChild className="mb-3 gap-2">
+            <Link href="/admin/content?tab=about">
+              <ArrowLeft className="w-4 h-4" />
+              Back to About
+            </Link>
+          </Button>
+          <h1 className="text-3xl font-bold text-foreground">Manage Our Story</h1>
+          <p className="text-muted-foreground mt-1">Edit the description and image for the "Our Story" section on the frontend.</p>
         </div>
+      </div>
 
-        {isLoading && (
-          <div className="flex justify-center items-center py-12">
-            <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            <span className="ml-2 text-muted-foreground">Loading story content...</span>
+      {isLoading && (
+        <div className="flex justify-center items-center py-12">
+          <Loader2 className="h-8 w-8 animate-spin text-primary" />
+          <span className="ml-2 text-muted-foreground">Loading story content...</span>
+        </div>
+      )}
+
+      {!isLoading && (
+
+      <Card className="p-6 max-w-2xl">
+        <div className="space-y-4">
+          <div>
+            <Label htmlFor="storyDescription">Description *</Label>
+            <Textarea
+              id="storyDescription"
+              value={storyContent.description}
+              onChange={(e) => setStoryContent({...storyContent, description: e.target.value})}
+              placeholder="Enter your company's story here..."
+              rows={8}
+              className="mt-1"
+            />
+            <p className="text-sm text-muted-foreground mt-1">This description will appear on the About Us page</p>
           </div>
-        )}
-
-        {!isLoading && (
-
-        <Card className="p-6 max-w-2xl">
-          <div className="space-y-4">
-            <div>
-              <Label htmlFor="storyDescription">Description *</Label>
-              <Textarea
-                id="storyDescription"
-                value={storyContent.description}
-                onChange={(e) => setStoryContent({...storyContent, description: e.target.value})}
-                placeholder="Enter your company's story here..."
-                rows={8}
-                className="mt-1"
-              />
-              <p className="text-sm text-muted-foreground mt-1">This description will appear on the About Us page</p>
-            </div>
-            <div>
-              <Label htmlFor="storyImage">Image</Label>
-              <div className="mt-1 flex items-center gap-4">
-                <div className="relative">
-                  <img 
-                    src={storyContent.image || '/placeholder.svg'} 
-                    alt="Our Story Preview" 
-                    className="w-32 h-32 object-cover rounded-lg border"
-                    onError={(e) => {
-                      e.currentTarget.src = 'data:image/svg+xml,%3Csvg width="128" height="128" xmlns="http://www.w3.org/2000/svg"%3E%3Crect width="128" height="128" fill="%23f3f4f6"/%3E%3Ctext x="50%25" y="50%25" font-size="12" text-anchor="middle" dy=".3em" fill="%236b7280"%3ENo Image%3C/text%3E%3C/svg%3E';
-                    }}
-                  />
-                  {storyContent.image && (
-                    <ConfirmDialog
-                      title="Remove image?"
-                      description="This will remove the image from the story. You can upload a new one later."
-                      confirmText="Remove"
-                      confirmVariant="destructive"
-                      onConfirm={handleRemoveImage}
-                      trigger={
-                        <button 
-                          className="absolute -top-2 -right-2 bg-destructive text-white rounded-full w-6 h-6 flex items-center justify-center text-xs hover:bg-destructive/90"
-                          title="Remove image"
-                        >
-                          ×
-                        </button>
-                      }
-                    />
-                  )}
-                </div>
-                <div className="flex-1">
-                  <Input
-                    id="storyImage"
-                    type="file"
-                    onChange={handleImageUpload}
-                    accept="image/*"
-                    className="mb-2"
-                    disabled={isUploading}
-                  />
+          <div>
+            <Label htmlFor="storyImage">Image</Label>
+            <div className="mt-1 flex items-center gap-4">
+              <div className="relative">
+                <img 
+                  src={storyContent.image || '/placeholder.svg'} 
+                  alt="Our Story Preview" 
+                  className="w-32 h-32 object-cover rounded-lg border"
+                  onError={(e) => {
+                    e.currentTarget.src = 'data:image/svg+xml,%3Csvg width="128" height="128" xmlns="http://www.w3.org/2000/svg"%3E%3Crect width="128" height="128" fill="%23f3f4f6"/%3E%3Ctext x="50%25" y="50%25" font-size="12" text-anchor="middle" dy=".3em" fill="%236b7280"%3ENo Image%3C/text%3E%3C/svg%3E';
+                  }}
+                />
+                {storyContent.image && (
                   <ConfirmDialog
-                    title="Save changes?"
-                    description="This will update the Our Story content on the frontend."
-                    confirmText={isSaving ? "Saving..." : "Save Changes"}
-                    onConfirm={handleSaveChanges}
-                    disabled={isSaving || isLoading}
+                    title="Remove image?"
+                    description="This will remove the image from the story. You can upload a new one later."
+                    confirmText="Remove"
+                    confirmVariant="destructive"
+                    onConfirm={handleRemoveImage}
                     trigger={
-                      <Button 
-                        className="gap-2 bg-primary w-full"
-                        disabled={isSaving || isLoading}
+                      <button 
+                        className="absolute -top-2 -right-2 bg-destructive text-white rounded-full w-6 h-6 flex items-center justify-center text-xs hover:bg-destructive/90"
+                        title="Remove image"
                       >
-                        {isSaving ? (
-                          <>
-                            <Loader2 className="w-4 h-4 animate-spin" />
-                            Saving...
-                          </>
-                        ) : (
-                          <>
-                            <Save className="w-4 h-4" />
-                            Save Changes
-                          </>
-                        )}
-                      </Button>
+                        ×
+                      </button>
                     }
                   />
-                </div>
+                )}
               </div>
-              {uploadError && (
-                <p className="text-destructive text-sm mt-2">{uploadError}</p>
-              )}
-              <p className="text-sm text-muted-foreground mt-1">Recommended size: 600x400 pixels</p>
+              <div className="flex-1">
+                <Input
+                  id="storyImage"
+                  type="file"
+                  onChange={handleImageUpload}
+                  accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
+                  className="mb-2"
+                  disabled={isUploading}
+                />
+                <ConfirmDialog
+                  title="Save changes?"
+                  description="This will update the Our Story content on the frontend."
+                  confirmText={isSaving ? "Saving..." : "Save Changes"}
+                  onConfirm={handleSaveChanges}
+                  disabled={isSaving || isLoading}
+                  trigger={
+                    <Button 
+                      className="gap-2 bg-primary w-full"
+                      disabled={isSaving || isLoading}
+                    >
+                      {isSaving ? (
+                        <>
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          Saving...
+                        </>
+                      ) : (
+                        <>
+                          <Save className="w-4 h-4" />
+                          Save Changes
+                        </>
+                      )}
+                    </Button>
+                  }
+                />
+              </div>
             </div>
+            {uploadError && (
+              <p className="text-destructive text-sm mt-2">{uploadError}</p>
+            )}
+            <p className="text-sm text-muted-foreground mt-1">Recommended size: 600x400 pixels</p>
           </div>
-        </Card>
-        )}
-      </div>
-    </AdminLayout>
+        </div>
+      </Card>
+      )}
+    </div>
   );
 }

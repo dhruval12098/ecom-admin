@@ -1,8 +1,8 @@
 'use client';
 
 import React from "react"
+import { toast } from '@/hooks/use-toast';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, CalendarIcon, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -20,6 +20,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -42,11 +44,14 @@ export default function AddCouponPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.code || !formData.discountValue || !expiryDate) return;
+    if (!formData.code || !formData.discountValue || !expiryDate) {
+      showError('Not saved', 'Fill in the code, the discount and the expiry date.');
+      return;
+    }
 
     try {
       setIsSaving(true);
-      const response = await fetch(`${API_BASE_URL}/api/coupons`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/coupons`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -60,148 +65,147 @@ export default function AddCouponPage() {
       });
       const result = await response.json();
       if (!result.success) throw new Error(result.error || 'Create failed');
+      toast({ title: 'Coupon added' });
       router.push('/admin/coupons');
     } catch (error) {
-      // keep UI stable on failure
+      showError('Not saved', error);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-2xl">
-        {/* Header */}
-        <div className="flex items-center gap-4">
+    <div className="space-y-6 max-w-2xl">
+      {/* Header */}
+      <div className="flex items-center gap-4">
+        <Button aria-label="Back" variant="outline" size="icon" asChild>
           <Link href="/admin/coupons">
-            <Button variant="outline" size="icon">
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Add New Coupon</h1>
-            <p className="text-muted-foreground text-sm mt-1">Create a discount coupon</p>
-          </div>
+        </Button>
+        <div>
+          <h1 className="text-3xl font-semibold text-foreground">Add New Coupon</h1>
+          <p className="text-muted-foreground text-sm mt-1">Create a discount coupon</p>
         </div>
+      </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-6">
-          {/* Coupon Information */}
-          <div className="bg-card border border-border rounded-lg p-6 space-y-4">
-            <h2 className="text-lg font-semibold text-foreground">Coupon Information</h2>
+      {/* Form */}
+      <form onSubmit={handleSubmit} className="space-y-6">
+        {/* Coupon Information */}
+        <div className="bg-card border border-border rounded-lg p-6 space-y-4">
+          <h2 className="text-lg font-semibold text-foreground">Coupon Information</h2>
+
+          <div>
+            <label htmlFor="coupon-code" className="block text-sm font-medium text-foreground mb-2">Coupon Code</label>
+            <input id="coupon-code"
+              type="text"
+              name="code"
+              value={formData.code}
+              onChange={handleChange}
+              placeholder="e.g., SAVE10"
+              required
+              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="discount-type" className="block text-sm font-medium text-foreground mb-2">Discount Type</label>
+              <Select
+                value={formData.discountType}
+                onValueChange={(value) => setFormData((prev) => ({ ...prev, discountType: value }))}
+              >
+                <SelectTrigger id="discount-type" className="w-full">
+                  <SelectValue placeholder="Select type" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="percentage">Percentage (%)</SelectItem>
+                  <SelectItem value="fixed">Fixed Amount (EUR)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Coupon Code</label>
-              <input
-                type="text"
-                name="code"
-                value={formData.code}
+              <label htmlFor="discount-value" className="block text-sm font-medium text-foreground mb-2">Discount Value</label>
+              <input id="discount-value"
+                type="number"
+                name="discountValue"
+                value={formData.discountValue}
                 onChange={handleChange}
-                placeholder="e.g., SAVE10"
+                placeholder="e.g., 10"
                 required
                 className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               />
             </div>
+          </div>
 
-            <div className="grid grid-cols-2 gap-4">
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">Discount Type</label>
-                <Select
-                  value={formData.discountType}
-                  onValueChange={(value) => setFormData((prev) => ({ ...prev, discountType: value }))}
+          <div>
+            <label className="block text-sm font-medium text-foreground mb-2">Expiry Date</label>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="outline"
+                  className={cn(
+                    'w-full justify-start text-left font-normal',
+                    !expiryDate && 'text-muted-foreground'
+                  )}
                 >
-                  <SelectTrigger className="w-full">
-                    <SelectValue placeholder="Select type" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="percentage">Percentage (%)</SelectItem>
-                    <SelectItem value="fixed">Fixed Amount (EUR)</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium text-foreground mb-2">Discount Value</label>
-                <input
-                  type="number"
-                  name="discountValue"
-                  value={formData.discountValue}
-                  onChange={handleChange}
-                  placeholder="e.g., 10"
-                  required
-                  className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                  <CalendarIcon className="mr-2 h-4 w-4" />
+                  {expiryDate ? format(expiryDate, 'PPP') : 'Pick a date'}
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent className="w-auto p-0" align="start">
+                <Calendar
+                  mode="single"
+                  selected={expiryDate}
+                  onSelect={setExpiryDate}
+                  initialFocus
                 />
-              </div>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Expiry Date</label>
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button
-                    variant="outline"
-                    className={cn(
-                      'w-full justify-start text-left font-normal',
-                      !expiryDate && 'text-muted-foreground'
-                    )}
-                  >
-                    <CalendarIcon className="mr-2 h-4 w-4" />
-                    {expiryDate ? format(expiryDate, 'PPP') : 'Pick a date'}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0" align="start">
-                  <Calendar
-                    mode="single"
-                    selected={expiryDate}
-                    onSelect={setExpiryDate}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Usage Limit</label>
-              <input
-                type="number"
-                name="usageLimit"
-                value={formData.usageLimit}
-                onChange={handleChange}
-                placeholder="e.g., 100"
-                className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-            </div>
-
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Status</label>
-              <Select
-                value={formData.status}
-                onValueChange={(value) => setFormData((prev) => ({ ...prev, status: value }))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="inactive">Inactive</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+              </PopoverContent>
+            </Popover>
           </div>
 
-          {/* Actions */}
-          <div className="flex gap-3">
-            <Button type="submit" disabled={isSaving}>
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Create Coupon
-            </Button>
-            <Link href="/admin/coupons">
-              <Button variant="outline">Cancel</Button>
-            </Link>
+          <div>
+            <label htmlFor="usage-limit" className="block text-sm font-medium text-foreground mb-2">Usage Limit</label>
+            <input id="usage-limit"
+              type="number"
+              name="usageLimit"
+              value={formData.usageLimit}
+              onChange={handleChange}
+              placeholder="e.g., 100"
+              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+            />
           </div>
-        </form>
-      </div>
-    </AdminLayout>
+
+          <div>
+            <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
+            <Select
+              value={formData.status}
+              onValueChange={(value) => setFormData((prev) => ({ ...prev, status: value }))}
+            >
+              <SelectTrigger id="status" className="w-full">
+                <SelectValue placeholder="Select status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="inactive">Inactive</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        {/* Actions */}
+        <div className="flex gap-3">
+          <Button type="submit" disabled={isSaving}>
+            {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Create Coupon
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/admin/coupons">Cancel</Link>
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }
 

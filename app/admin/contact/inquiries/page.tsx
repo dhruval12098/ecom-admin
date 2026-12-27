@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { showError } from '@/lib/show-error';
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
@@ -16,6 +16,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -37,17 +38,13 @@ export default function InquiriesPage() {
   useEffect(() => {
     const fetchMessages = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/contact/messages?limit=50`);
+        const response = await apiFetch(`${API_BASE_URL}/api/contact/messages?limit=50`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setMessages(result.data);
         }
       } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to load inquiries.',
-          variant: 'destructive',
-        });
+        showError('Failed to load inquiries', error);
       } finally {
         setIsLoading(false);
       }
@@ -57,7 +54,7 @@ export default function InquiriesPage() {
   }, [toast]);
 
   return (
-    <AdminLayout>
+    <>
       <Button variant="outline" size="sm" asChild className="mb-3 gap-2">
         <Link href="/admin/content?tab=contact">
           <ArrowLeft className="h-4 w-4" />
@@ -107,6 +104,6 @@ export default function InquiriesPage() {
           </div>
         )}
       </Card>
-    </AdminLayout>
+    </>
   );
 }

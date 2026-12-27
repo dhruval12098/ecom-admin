@@ -23,6 +23,7 @@ export function OrdersChart({ data, isLoading }: OrdersChartProps) {
           <Button
             variant={chartType === 'line' ? 'default' : 'outline'}
             size="sm"
+            aria-pressed={chartType === 'line'}
             onClick={() => setChartType('line')}
           >
             Line
@@ -30,6 +31,7 @@ export function OrdersChart({ data, isLoading }: OrdersChartProps) {
           <Button
             variant={chartType === 'bar' ? 'default' : 'outline'}
             size="sm"
+            aria-pressed={chartType === 'bar'}
             onClick={() => setChartType('bar')}
           >
             Bar

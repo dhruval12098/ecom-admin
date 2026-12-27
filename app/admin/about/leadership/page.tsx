@@ -1,15 +1,17 @@
 'use client';
 
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useState, useEffect } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../../../../components/ui/card';
 import { Button } from '../../../../components/ui/button';
 import { Input } from '../../../../components/ui/input';
 import { Textarea } from '../../../../components/ui/textarea';
 import { Label } from '../../../../components/ui/label';
-import { Upload, Save, Plus, Trash2, Edit, ArrowLeft } from 'lucide-react';
+import { Save, Plus, Trash2, Edit, ArrowLeft } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -37,7 +39,7 @@ export default function LeadershipPage() {
   useEffect(() => {
     const fetchLeaders = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/leadership`);
+        const response = await apiFetch(`${API_BASE_URL}/api/leadership`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setLeaders(
@@ -51,11 +53,7 @@ export default function LeadershipPage() {
           );
         }
       } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to load leadership data.',
-          variant: 'destructive',
-        });
+        showError('Failed to load leadership data', error);
       } finally {
         setIsLoading(false);
       }
@@ -87,7 +85,7 @@ export default function LeadershipPage() {
       formData.append('fileName', file.name);
       formData.append('contentType', file.type);
 
-      const response = await fetch(`${API_BASE_URL}/api/leadership/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/leadership/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -136,10 +134,10 @@ export default function LeadershipPage() {
         description: 'Please fill all fields and upload an image for the new leader.',
         variant: 'destructive',
       });
-      return;
+      return false;
     }
     try {
-      const response = await fetch(`${API_BASE_URL}/api/leadership`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/leadership`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -168,6 +166,7 @@ export default function LeadershipPage() {
           title: 'Success',
           description: 'Leader added successfully.',
         });
+        return true;
       } else {
         throw new Error(result.error || 'Failed to add leader');
       }
@@ -177,6 +176,7 @@ export default function LeadershipPage() {
         description: 'Failed to add leader: ' + (error as Error).message,
         variant: 'destructive',
       });
+      return false;
     }
   };
 
@@ -190,7 +190,7 @@ export default function LeadershipPage() {
 
   const handleDeleteLeader = async (id: number) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/leadership/${id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/leadership/${id}`, {
         method: 'DELETE',
       });
       const result = await response.json();
@@ -216,10 +216,11 @@ export default function LeadershipPage() {
     setIsSaving(true);
     try {
       if (isAddingNew) {
-        await handleAddLeader();
+        // The reason is already on the screen.
+        if (!(await handleAddLeader())) return;
       }
       const updates = leaders.map((leader, index) =>
-        fetch(`${API_BASE_URL}/api/leadership/${leader.id}`, {
+        apiFetch(`${API_BASE_URL}/api/leadership/${leader.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -242,18 +243,14 @@ export default function LeadershipPage() {
         description: 'Leadership team data saved successfully.',
       });
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to save leadership data.',
-        variant: 'destructive',
-      });
+      showError('Failed to save leadership data', error);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <AdminLayout>
+    <>
       <Button variant="outline" size="sm" asChild className="mb-3 gap-2">
         <Link href="/admin/content?tab=about">
           <ArrowLeft className="h-4 w-4" />
@@ -308,18 +305,18 @@ export default function LeadershipPage() {
                       />
                     </div>
                     <div>
-                      <Label>Image</Label>
+                      <Label htmlFor="image">Image</Label>
                       {leader.image && (
                         <img src={leader.image} alt={leader.name} className="mt-2 h-24 w-24 object-cover rounded-md" />
                       )}
-                      <Input
+                      <Input id="image"
                         type="file"
                         className="mt-2"
                         onChange={(e) => handleImageUpload(e, leader.id)}
                         disabled={uploadingImageId === leader.id}
                       />
                       {uploadingImageId === leader.id && <p className="text-sm text-muted-foreground">Uploading...</p>}
-                      {uploadError && uploadingImageId === leader.id && <p className="text-sm text-red-500">{uploadError}</p>}
+                      {uploadError && uploadingImageId === leader.id && <p className="text-sm text-red-700">{uploadError}</p>}
                     </div>
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" onClick={() => setEditingLeaderId(null)}>Cancel</Button>
@@ -337,12 +334,21 @@ export default function LeadershipPage() {
                       <p className="text-sm mt-1">{leader.description}</p>
                     </div>
                     <div className="flex gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setEditingLeaderId(leader.id)}>
+                      <Button aria-label="Edit" variant="outline" size="sm" onClick={() => setEditingLeaderId(leader.id)}>
                         <Edit className="h-4 w-4" />
                       </Button>
-                      <Button variant="destructive" size="sm" onClick={() => handleDeleteLeader(leader.id)}>
+                      <ConfirmDialog
+                  title="Delete this leader?"
+                  description="This cannot be undone."
+                  confirmText="Delete"
+                  confirmVariant="destructive"
+                  onConfirm={() => handleDeleteLeader(leader.id)}
+                  trigger={
+                    <Button aria-label="Delete" variant="destructive" size="sm" >
                         <Trash2 className="h-4 w-4" />
                       </Button>
+                  }
+                />
                     </div>
                   </div>
                 )}
@@ -378,18 +384,18 @@ export default function LeadershipPage() {
                     />
                   </div>
                   <div>
-                    <Label>Image</Label>
+                    <Label htmlFor="image-2">Image</Label>
                     {newLeader.image && (
                       <img src={newLeader.image} alt="New Leader" className="mt-2 h-24 w-24 object-cover rounded-md" />
                     )}
-                    <Input
+                    <Input id="image-2"
                       type="file"
                       className="mt-2"
                       onChange={(e) => handleImageUpload(e, 'new')}
                       disabled={uploadingImageId === 'new'}
                     />
                     {uploadingImageId === 'new' && <p className="text-sm text-muted-foreground">Uploading...</p>}
-                    {uploadError && uploadingImageId === 'new' && <p className="text-sm text-red-500">{uploadError}</p>}
+                    {uploadError && uploadingImageId === 'new' && <p className="text-sm text-red-700">{uploadError}</p>}
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setIsAddingNew(false)}>Cancel</Button>
@@ -407,6 +413,6 @@ export default function LeadershipPage() {
           </div>
         </CardContent>
       </Card>
-    </AdminLayout>
+    </>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -16,6 +16,7 @@ import { useToast } from '@/hooks/use-toast';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -41,17 +42,13 @@ export default function SpecialCategoriesPage() {
   const fetchCategories = async () => {
     setIsLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/special-categories`);
+      const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
       const result = await response.json();
       if (result.success && Array.isArray(result.data)) {
         setCategories(result.data);
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to load special categories.',
-        variant: 'destructive'
-      });
+      showError('Failed to load special categories', error);
     } finally {
       setIsLoading(false);
     }
@@ -66,7 +63,7 @@ export default function SpecialCategoriesPage() {
     if (!deleteTarget) return;
     setIsDeleting(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/special-categories/${deleteTarget.id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-categories/${deleteTarget.id}`, {
         method: 'DELETE'
       });
       const result = await response.json();
@@ -90,25 +87,25 @@ export default function SpecialCategoriesPage() {
 
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Special Categories</h1>
             <p className="text-muted-foreground text-sm mt-1">
               Create and manage special menus with preorder and pickup settings.
             </p>
           </div>
-          <div className="flex items-center gap-2">
-            <Link href="/admin/special-products">
-              <Button variant="outline">Manage Special Products</Button>
-            </Link>
-            <Link href="/admin/special-categories/add">
-              <Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="outline" asChild>
+              <Link href="/admin/special-products">Manage Special Products</Link>
+            </Button>
+            <Button asChild>
+              <Link href="/admin/special-categories/add">
               <Plus className="w-4 h-4 mr-2" />
               Add Special Category
-              </Button>
-            </Link>
+              </Link>
+            </Button>
           </div>
         </div>
 
@@ -203,6 +200,6 @@ export default function SpecialCategoriesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </>
   );
 }

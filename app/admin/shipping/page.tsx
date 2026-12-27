@@ -1,6 +1,5 @@
 ﻿"use client";
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -56,13 +55,13 @@ export default function ShippingPage() {
     const fetchZones = async () => {
       try {
         setIsLoadingZones(true);
-        const response = await fetch(`${API_BASE_URL}/api/delivery-zones`);
+        const response = await apiFetch(`${API_BASE_URL}/api/delivery-zones`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setDeliveryZones(result.data);
         }
       } catch (e) {
-        // keep UI stable on failure
+        showError('Could not load the delivery zones', e);
       } finally {
         setIsLoadingZones(false);
       }
@@ -73,13 +72,13 @@ export default function ShippingPage() {
   useEffect(() => {
     const loadCategories = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
+        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setCategories(result.data);
         }
       } catch (e) {
-        // keep UI stable on failure
+        showError('Could not load the categories', e);
       }
     };
     loadCategories();
@@ -88,13 +87,13 @@ export default function ShippingPage() {
   useEffect(() => {
     const loadSpecialCategories = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-categories`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSpecialCategories(result.data);
         }
       } catch (e) {
-        // keep UI stable on failure
+        showError('Could not load the special categories', e);
       }
     };
     loadSpecialCategories();
@@ -103,7 +102,7 @@ export default function ShippingPage() {
   useEffect(() => {
     const loadSettings = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/settings`);
+        const response = await apiFetch(`${API_BASE_URL}/api/settings`);
         const result = await response.json();
         if (result.success && result.data) {
           const raw = result.data.excluded_free_shipping_category_ids || [];
@@ -130,7 +129,7 @@ export default function ShippingPage() {
           }
         }
       } catch (e) {
-        // keep UI stable on failure
+        showError('Could not load the settings', e);
       }
     };
     loadSettings();
@@ -159,7 +158,7 @@ export default function ShippingPage() {
   const handleZoneSave = async () => {
     try {
       if (zoneDraft.id) {
-        const response = await fetch(`${API_BASE_URL}/api/delivery-zones/${zoneDraft.id}`, {
+        const response = await apiFetch(`${API_BASE_URL}/api/delivery-zones/${zoneDraft.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(zoneDraft)
@@ -169,7 +168,7 @@ export default function ShippingPage() {
           setDeliveryZones((prev) => prev.map((z) => (z.id === zoneDraft.id ? result.data : z)));
         }
       } else {
-        const response = await fetch(`${API_BASE_URL}/api/delivery-zones`, {
+        const response = await apiFetch(`${API_BASE_URL}/api/delivery-zones`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(zoneDraft)
@@ -182,7 +181,7 @@ export default function ShippingPage() {
       setZoneDialogOpen(false);
       toast({ title: 'Saved', description: 'Delivery zone updated.' });
     } catch (e) {
-      toast({ title: 'Save failed', description: 'Unable to save delivery zone.', variant: 'destructive' });
+      showError('Save failed', e);
     }
   };
 
@@ -207,7 +206,7 @@ export default function ShippingPage() {
   const saveExcludedCategories = async () => {
     try {
       setIsSavingExclusions(true);
-      const response = await fetch(`${API_BASE_URL}/api/settings`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -220,8 +219,8 @@ export default function ShippingPage() {
         throw new Error(result.error || 'Save failed');
       }
       toast({ title: 'Saved', description: 'Exclusions updated.' });
-    } catch {
-      toast({ title: 'Save failed', description: 'Unable to save exclusions.', variant: 'destructive' });
+    } catch (error) {
+      showError('Save failed', error);
     } finally {
       setIsSavingExclusions(false);
     }
@@ -256,7 +255,7 @@ export default function ShippingPage() {
           return;
         }
       }
-      const response = await fetch(`${API_BASE_URL}/api/settings`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -283,7 +282,7 @@ export default function ShippingPage() {
       }
       toast({ title: 'Schedule saved', description: 'Delivery schedule updated successfully.' });
     } catch (e) {
-      toast({ title: 'Save failed', description: 'Unable to save schedule. Please try again.', variant: 'destructive' });
+      showError('Save failed', e);
     } finally {
       setIsSavingSchedule(false);
     }
@@ -316,8 +315,7 @@ export default function ShippingPage() {
   }, [specialCategories, exclusionSearch]);
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex flex-col gap-2">
           <h1 className="text-3xl font-semibold text-foreground">Shipping and Delivery</h1>
           <p className="text-muted-foreground text-sm">Manage delivery zones and per-phase shipping rules</p>
@@ -414,8 +412,8 @@ export default function ShippingPage() {
             </DialogHeader>
             <div className="space-y-4">
               <div>
-                <Label>Search categories</Label>
-                <Input
+                <Label htmlFor="search-categories">Search categories</Label>
+                <Input id="search-categories"
                   value={exclusionSearch}
                   onChange={(e) => setExclusionSearch(e.target.value)}
                   placeholder="Search by category name"
@@ -501,14 +499,14 @@ export default function ShippingPage() {
                   <p className="text-sm font-medium text-foreground">Enable Schedule</p>
                   <p className="text-xs text-muted-foreground">Show on checkout</p>
                 </div>
-                <Switch checked={scheduleEnabled} onCheckedChange={setScheduleEnabled} />
+                <Switch aria-label="Enable Schedule" checked={scheduleEnabled} onCheckedChange={setScheduleEnabled} />
               </div>
               <div className="mt-4">
-                <Label>Delivery Time Range</Label>
+                <Label htmlFor="delivery-time-range">Delivery Time Range</Label>
                 <div className="mt-3 grid grid-cols-1 gap-3">
                   <div className="grid grid-cols-3 gap-2">
                     <Select value={deliveryFromHour} onValueChange={setDeliveryFromHour}>
-                      <SelectTrigger>
+                      <SelectTrigger id="delivery-time-range" aria-label="From: hour">
                         <SelectValue placeholder="HH" />
                       </SelectTrigger>
                       <SelectContent>
@@ -518,7 +516,7 @@ export default function ShippingPage() {
                       </SelectContent>
                     </Select>
                     <Select value={deliveryFromMinute} onValueChange={setDeliveryFromMinute}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="From: minutes">
                         <SelectValue placeholder="MM" />
                       </SelectTrigger>
                       <SelectContent>
@@ -528,7 +526,7 @@ export default function ShippingPage() {
                       </SelectContent>
                     </Select>
                     <Select value={deliveryFromMeridiem} onValueChange={(v) => setDeliveryFromMeridiem(v as 'AM' | 'PM')}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="From: AM or PM">
                         <SelectValue placeholder="AM/PM" />
                       </SelectTrigger>
                       <SelectContent>
@@ -539,7 +537,7 @@ export default function ShippingPage() {
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <Select value={deliveryToHour} onValueChange={setDeliveryToHour}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="To: hour">
                         <SelectValue placeholder="HH" />
                       </SelectTrigger>
                       <SelectContent>
@@ -549,7 +547,7 @@ export default function ShippingPage() {
                       </SelectContent>
                     </Select>
                     <Select value={deliveryToMinute} onValueChange={setDeliveryToMinute}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="To: minutes">
                         <SelectValue placeholder="MM" />
                       </SelectTrigger>
                       <SelectContent>
@@ -559,7 +557,7 @@ export default function ShippingPage() {
                       </SelectContent>
                     </Select>
                     <Select value={deliveryToMeridiem} onValueChange={(v) => setDeliveryToMeridiem(v as 'AM' | 'PM')}>
-                      <SelectTrigger>
+                      <SelectTrigger aria-label="To: AM or PM">
                         <SelectValue placeholder="AM/PM" />
                       </SelectTrigger>
                       <SelectContent>
@@ -568,7 +566,7 @@ export default function ShippingPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  {scheduleError && <div className="text-xs text-red-600">{scheduleError}</div>}
+                  {scheduleError && <div className="text-xs text-red-700">{scheduleError}</div>}
                 </div>
               </div>
             </div>
@@ -633,18 +631,18 @@ export default function ShippingPage() {
             </DialogHeader>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-2">
-                <Label>Country</Label>
-                <Input value={zoneDraft.country} onChange={(e) => setZoneDraft({ ...zoneDraft, country: e.target.value })} />
+                <Label htmlFor="country">Country</Label>
+                <Input id="country" value={zoneDraft.country} onChange={(e) => setZoneDraft({ ...zoneDraft, country: e.target.value })} />
               </div>
               <div className="space-y-2">
-                <Label>Phase Label</Label>
-                <Input value={zoneDraft.phase_label} onChange={(e) => setZoneDraft({ ...zoneDraft, phase_label: e.target.value })} placeholder="Phase 1" />
+                <Label htmlFor="phase-label">Phase Label</Label>
+                <Input id="phase-label" value={zoneDraft.phase_label} onChange={(e) => setZoneDraft({ ...zoneDraft, phase_label: e.target.value })} placeholder="Phase 1" />
               </div>
               <div className="space-y-2">
-                <Label>Conditional (Free ≥ Amount)</Label>
+                <Label htmlFor="conditional-free-amount">Conditional (Free ≥ Amount)</Label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{'\u20AC'}</span>
-                  <Input
+                  <Input id="conditional-free-amount"
                     type="number"
                     className="pl-7"
                     value={zoneDraft.conditional ?? ''}
@@ -654,10 +652,10 @@ export default function ShippingPage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Min Order Amount (Required to Place Order)</Label>
+                <Label htmlFor="min-order-amount-required-to-p">Min Order Amount (Required to Place Order)</Label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{'\u20AC'}</span>
-                  <Input
+                  <Input id="min-order-amount-required-to-p"
                     type="number"
                     className="pl-7"
                     value={zoneDraft.min_order_amount ?? ''}
@@ -667,10 +665,10 @@ export default function ShippingPage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Standard (Below Threshold)</Label>
+                <Label htmlFor="standard-below-threshold">Standard (Below Threshold)</Label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">{'\u20AC'}</span>
-                  <Input
+                  <Input id="standard-below-threshold"
                     type="number"
                     className="pl-7"
                     value={zoneDraft.delivery_fee ?? ''}
@@ -680,15 +678,15 @@ export default function ShippingPage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>City (optional)</Label>
-                <Input value={zoneDraft.city} onChange={(e) => setZoneDraft({ ...zoneDraft, city: e.target.value })} />
+                <Label htmlFor="city-optional">City (optional)</Label>
+                <Input id="city-optional" value={zoneDraft.city} onChange={(e) => setZoneDraft({ ...zoneDraft, city: e.target.value })} />
               </div>
               <div className="space-y-2">
-                <Label>Postal Code (optional)</Label>
-                <Input value={zoneDraft.postal_code} onChange={(e) => setZoneDraft({ ...zoneDraft, postal_code: e.target.value })} />
+                <Label htmlFor="postal-code-optional">Postal Code (optional)</Label>
+                <Input id="postal-code-optional" value={zoneDraft.postal_code} onChange={(e) => setZoneDraft({ ...zoneDraft, postal_code: e.target.value })} />
               </div>
               <div className="space-y-2 flex items-center gap-3 pt-6">
-                <Switch checked={!!zoneDraft.active} onCheckedChange={(checked) => setZoneDraft({ ...zoneDraft, active: checked })} />
+                <Switch aria-label="Active" checked={!!zoneDraft.active} onCheckedChange={(checked) => setZoneDraft({ ...zoneDraft, active: checked })} />
                 <span className="text-sm text-muted-foreground">Active</span>
               </div>
             </div>
@@ -700,6 +698,7 @@ export default function ShippingPage() {
         </Dialog>
 
       </div>
-    </AdminLayout>
   );
 }
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';

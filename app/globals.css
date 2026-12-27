@@ -10,15 +10,15 @@
   --card-foreground: 31 41 55;
   --popover: 255 255 255; /* new from diff */
   --popover-foreground: 31 41 55; /* new from diff */
-  --primary: 22 163 74;
+  --primary: 21 122 58;
   --primary-foreground: 255 255 255;
   --secondary: 243 244 246;
   --secondary-foreground: 31 41 55;
   --muted: 249 250 251;
-  --muted-foreground: 107 114 128;
+  --muted-foreground: 82 90 104;
   --accent: 22 163 74;
   --accent-foreground: 255 255 255;
-  --destructive: 239 68 68;
+  --destructive: 200 30 30;
   --destructive-foreground: 255 255 255;
   --border: 229 231 235;
   --input: 255 255 255;
@@ -127,22 +127,10 @@
   }
 }
 
-.admin-sidebar-label {
-  display: inline-block;
-  white-space: nowrap;
-  overflow: hidden;
-  transition:
-    opacity 180ms ease,
-    transform 200ms ease,
-    width 250ms cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.logo-text {
-  transition: opacity 200ms ease, transform 200ms ease;
-}
-
-.admin-sidebar-icon {
-  transition: transform 250ms cubic-bezier(0.34, 1.56, 0.64, 1);
+/* Only the frame of the menu moves. "contain" tells the browser that the page around it is not affected. */
+.admin-sidebar {
+  contain: layout paint;
+  transition: width 150ms ease-out, transform 150ms ease-out, visibility 150ms;
 }
 
 .admin-nav-item::before {
@@ -163,11 +151,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .admin-sidebar,
-  .admin-topbar,
-  .admin-main,
-  .admin-sidebar-label,
-  .admin-sidebar-icon {
+  .admin-sidebar {
     transition: none;
   }
 }
@@ -194,18 +178,12 @@
 
 
 .page-fade-in {
-  animation: pageFadeIn 180ms ease-out;
-  will-change: opacity, transform;
+  animation: pageFadeIn 120ms ease-out;
 }
 
 @keyframes pageFadeIn {
   from {
     opacity: 0;
-    transform: translateY(6px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
   }
 }
 
@@ -255,5 +233,14 @@
   }
   100% {
     background-position: 100% 50%;
+  }
+}
+
+@media (max-width: 1023px) {
+  .admin-sidebar-skeleton {
+    display: none;
+  }
+  .admin-topbar-skeleton {
+    left: 0;
   }
 }

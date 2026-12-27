@@ -1,7 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -11,6 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -100,7 +101,7 @@ export default function SupportPage() {
   const loadFaqs = async () => {
     setLoadingFaqs(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/faqs`);
+      const response = await apiFetch(`${API_BASE_URL}/api/faqs`);
       if (!response.ok) {
         throw new Error(`Failed to load FAQs (${response.status})`);
       }
@@ -108,11 +109,7 @@ export default function SupportPage() {
       setFaqs(result.data || []);
     } catch (error) {
       console.error('Failed to fetch FAQs:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load FAQs. Please try again.',
-        variant: 'destructive',
-      });
+      showError('Failed to load FAQs', error);
       setFaqs([]);
     } finally {
       setLoadingFaqs(false);
@@ -126,7 +123,7 @@ export default function SupportPage() {
   const loadTickets = async () => {
     setLoadingTickets(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/support/tickets`);
+      const response = await apiFetch(`${API_BASE_URL}/api/support/tickets`);
       if (!response.ok) {
         throw new Error(`Failed to load tickets (${response.status})`);
       }
@@ -134,11 +131,7 @@ export default function SupportPage() {
       setTickets(result.data || []);
     } catch (error) {
       console.error('Failed to fetch tickets:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load support tickets.',
-        variant: 'destructive',
-      });
+      showError('Failed to load support tickets', error);
       setTickets([]);
     } finally {
       setLoadingTickets(false);
@@ -152,7 +145,7 @@ export default function SupportPage() {
   const loadMessages = async (ticketId: string) => {
     setLoadingMessages(ticketId);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/support/tickets/${ticketId}/messages`);
+      const response = await apiFetch(`${API_BASE_URL}/api/support/tickets/${ticketId}/messages`);
       if (!response.ok) {
         throw new Error(`Failed to load messages (${response.status})`);
       }
@@ -160,11 +153,7 @@ export default function SupportPage() {
       setTicketMessages((prev) => ({ ...prev, [ticketId]: result.data || [] }));
     } catch (error) {
       console.error('Failed to fetch ticket messages:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to load ticket messages.',
-        variant: 'destructive',
-      });
+      showError('Failed to load ticket messages', error);
     } finally {
       setLoadingMessages(null);
     }
@@ -179,7 +168,7 @@ export default function SupportPage() {
         is_published: faqForm.status === 'published',
         sort_order: Number(faqForm.sortOrder) || 0,
       };
-      const response = await fetch(
+      const response = await apiFetch(
         editingFaqId ? `${API_BASE_URL}/api/faqs/${editingFaqId}` : `${API_BASE_URL}/api/faqs`,
         {
           method: editingFaqId ? 'PUT' : 'POST',
@@ -221,7 +210,7 @@ export default function SupportPage() {
   }, [tickets, activeTicketId]);
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Support</h1>
@@ -249,7 +238,7 @@ export default function SupportPage() {
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <Select value={statusFilter} onValueChange={(value) => setStatusFilter(value as any)}>
-                      <SelectTrigger className="w-36">
+                      <SelectTrigger className="w-36" aria-label="Status">
                         <SelectValue placeholder="Status" />
                       </SelectTrigger>
                       <SelectContent>
@@ -260,7 +249,7 @@ export default function SupportPage() {
                       </SelectContent>
                     </Select>
                     <Select value={readFilter} onValueChange={(value) => setReadFilter(value as any)}>
-                      <SelectTrigger className="w-36">
+                      <SelectTrigger className="w-36" aria-label="Read or unread">
                         <SelectValue placeholder="Read" />
                       </SelectTrigger>
                       <SelectContent>
@@ -401,14 +390,14 @@ export default function SupportPage() {
                           />
                         </div>
                         <div className="grid gap-2">
-                          <Label>Status</Label>
+                          <Label htmlFor="status">Status</Label>
                           <Select
                             value={faqForm.status}
                             onValueChange={(value) =>
                               setFaqForm((prev) => ({ ...prev, status: value }))
                             }
                           >
-                            <SelectTrigger>
+                            <SelectTrigger id="status">
                               <SelectValue placeholder="Select status" />
                             </SelectTrigger>
                             <SelectContent>
@@ -556,6 +545,6 @@ export default function SupportPage() {
           )}
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </>
   );
 }

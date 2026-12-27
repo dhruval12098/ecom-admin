@@ -1,13 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { formatCurrency } from '@/lib/currency';
 import { useParams } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -31,9 +31,9 @@ export default function CustomerDetailsPage() {
         }
 
         const [customersRes, ordersRes, addressesRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/customers`),
-          fetch(`${API_BASE_URL}/api/orders?customerId=${customerId}`),
-          fetch(`${API_BASE_URL}/api/customer-addresses?customerId=${customerId}`)
+          apiFetch(`${API_BASE_URL}/api/customers`),
+          apiFetch(`${API_BASE_URL}/api/orders?customerId=${customerId}`),
+          apiFetch(`${API_BASE_URL}/api/customer-addresses?customerId=${customerId}`)
         ]);
 
         const [customersJson, ordersJson, addressesJson] = await Promise.all([
@@ -69,14 +69,13 @@ export default function CustomerDetailsPage() {
   }, [orders]);
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-4xl">
+    <div className="space-y-6 max-w-4xl">
         <div className="flex items-center gap-4">
-          <Link href="/admin/customers">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/customers">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">{customer?.full_name || 'Customer'}</h1>
             <p className="text-muted-foreground text-sm mt-1">Customer profile and history</p>
@@ -195,6 +194,5 @@ export default function CustomerDetailsPage() {
           </div>
         )}
       </div>
-    </AdminLayout>
   );
 }

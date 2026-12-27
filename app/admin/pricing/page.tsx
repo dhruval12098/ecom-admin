@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { Plus, Calendar, Clock } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useEffect, useMemo, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -46,7 +47,7 @@ export default function PricingPage() {
 
   const handleDelete = async (id: number) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/scheduled-pricing/${id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/scheduled-pricing/${id}`, {
         method: 'DELETE',
       });
       const result = await response.json();
@@ -57,24 +58,20 @@ export default function PricingPage() {
         description: 'Scheduled pricing entry removed.',
       });
     } catch (error) {
-      toast({
-        title: 'Delete failed',
-        description: 'Could not delete the schedule. Please try again.',
-        variant: 'destructive',
-      });
+      showError('Delete failed', error);
     }
   };
 
   useEffect(() => {
     const fetchSchedules = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/scheduled-pricing`);
+        const response = await apiFetch(`${API_BASE_URL}/api/scheduled-pricing`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSchedules(result.data);
         }
       } catch (error) {
-        // keep UI stable on failure
+        showError('Could not load the price plans', error);
       }
     };
     fetchSchedules();
@@ -83,13 +80,13 @@ export default function PricingPage() {
   useEffect(() => {
     const fetchSpecialProducts = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-products`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-products`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSpecialProducts(result.data);
         }
-      } catch {
-        // keep UI stable on failure
+      } catch (error) {
+        showError('Could not load the special products', error);
       }
     };
     fetchSpecialProducts();
@@ -124,20 +121,19 @@ export default function PricingPage() {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Scheduled Pricing</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage time-based pricing and discounts</p>
           </div>
-          <Link href="/admin/pricing/add">
-            <Button>
+          <Button asChild>
+            <Link href="/admin/pricing/add">
               <Plus className="w-4 h-4 mr-2" />
               Add Schedule
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
 
         {/* Info Cards */}
@@ -145,7 +141,7 @@ export default function PricingPage() {
           <div className="bg-card border border-border rounded-lg p-4">
             <div className="flex items-center gap-3 mb-2">
               <div className="p-2 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                <Calendar className="w-5 h-5 text-green-600 dark:text-green-400" />
+                <Calendar className="w-5 h-5 text-green-700 dark:text-green-400" />
               </div>
               <p className="text-sm text-muted-foreground">Active Schedules</p>
             </div>
@@ -155,7 +151,7 @@ export default function PricingPage() {
           <div className="bg-card border border-border rounded-lg p-4">
             <div className="flex items-center gap-3 mb-2">
               <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                <Clock className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                <Clock className="w-5 h-5 text-blue-700 dark:text-blue-400" />
               </div>
               <p className="text-sm text-muted-foreground">Scheduled</p>
             </div>
@@ -217,9 +213,9 @@ export default function PricingPage() {
                       <td className="px-6 py-4 text-sm text-foreground capitalize">{item.schedule_type.replace(/_/g, ' ')}</td>
                       <td className="px-6 py-4 text-sm text-muted-foreground">
                         <div>{new Date(item.start_at).toLocaleString()}</div>
-                        <div className="text-xs text-muted-foreground/70">to {new Date(item.end_at).toLocaleString()}</div>
+                        <div className="text-xs text-muted-foreground">to {new Date(item.end_at).toLocaleString()}</div>
                       </td>
-                      <td className="px-6 py-4 text-sm font-semibold text-foreground text-green-600 dark:text-green-400">{discount}</td>
+                      <td className="px-6 py-4 text-sm font-semibold text-foreground text-green-700 dark:text-green-400">{discount}</td>
                       <td className="px-6 py-4 text-sm">
                         <Badge className={getStatusColor(status)}>{status}</Badge>
                       </td>
@@ -251,6 +247,5 @@ export default function PricingPage() {
           </div>
         </div>
       </div>
-    </AdminLayout>
   );
 }

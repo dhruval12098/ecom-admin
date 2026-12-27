@@ -1,283 +1,146 @@
 'use client';
 
+import { memo, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  LayoutDashboard,
-  ShoppingCart,
-  Package,
-  Layers,
-  Users,
-  Tag,
-  CreditCard,
-  FileText,
-  TrendingUp,
-  Settings,
-  BarChart3,
-  Truck,
-  ShoppingBasket,
-  Grid,
-  Clock,
-  Activity,
-  ScrollText,
-  BookOpen,
-  Trash2,
-  Star
-} from 'lucide-react';
+import { ChevronDown, ShoppingBasket } from 'lucide-react';
+import { DASHBOARD, MENU, isOn, type MenuItem } from '@/lib/admin-menu';
+import { isOwnerPage, useIsOwner } from '@/lib/admin-role';
+import { useNewOrders } from '@/lib/use-new-orders';
 import { cn } from '@/lib/utils';
-import { useEffect, useRef, useState } from 'react';
 
-const navItems = [
-  {
-    label: 'Dashboard',
-    href: '/admin/dashboard',
-    icon: LayoutDashboard,
-  },
-  {
-    label: 'Categories',
-    href: '/admin/categories',
-    icon: Layers,
-  },
-  {
-    label: 'Special Categories',
-    href: '/admin/special-categories',
-    icon: Activity,
-  },
-  {
-    label: 'Products',
-    href: '/admin/products',
-    icon: Package,
-  },
-  {
-    label: 'Special Products',
-    href: '/admin/special-products',
-    icon: ShoppingBasket,
-  },
-  {
-    label: 'Orders',
-    href: '/admin/orders',
-    icon: ShoppingCart,
-  },
-  {
-    label: 'Inventory',
-    href: '/admin/inventory',
-    icon: BarChart3,
-  },
-  {
-    label: 'Pricing',
-    href: '/admin/pricing',
-    icon: Clock,
-  },
-  {
-    label: 'Customers',
-    href: '/admin/customers',
-    icon: Users,
-  },
-  {
-    label: 'Coupons',
-    href: '/admin/coupons',
-    icon: Tag,
-  },
-  {
-    label: 'Payments',
-    href: '/admin/payments',
-    icon: CreditCard,
-  },
-  {
-    label: 'Content',
-    href: '/admin/content',
-    icon: FileText,
-  },
-  {
-    label: 'Docs',
-    href: '/admin/docs',
-    icon: BookOpen,
-  },
-  {
-    label: 'Home Sections',
-    href: '/admin/home-sections',
-    icon: Grid,
-  },
-  {
-    label: 'Shipping',
-    href: '/admin/shipping',
-    icon: Truck,
-  },
-  {
-    label: 'Reports',
-    href: '/admin/reports',
-    icon: TrendingUp,
-  },
-  {
-    label: 'Support',
-    href: '/admin/support',
-    icon: ScrollText,
-  },
-  {
-    label: 'Reviews',
-    href: '/admin/reviews',
-    icon: Star,
-  },
-  {
-    label: 'Settings',
-    href: '/admin/settings',
-    icon: Settings,
-  },
-  {
-    label: 'Recycle Bin',
-    href: '/admin/trash',
-    icon: Trash2,
-  },
-];
+const FOLDED_KEY = 'adminMenuFolded';
+const SCROLL_KEY = 'adminSidebarScrollTop';
 
-export function Sidebar() {
+const readFolded = (): string[] => {
+  try {
+    const saved = JSON.parse(localStorage.getItem(FOLDED_KEY) || '[]');
+    return Array.isArray(saved) ? saved : [];
+  } catch {
+    return [];
+  }
+};
+
+/** `isOpen`: the menu on a phone. `isSmall`: only icons, on a computer. */
+export const Sidebar = memo(function Sidebar({ isOpen, isSmall, onClose }: { isOpen: boolean; isSmall: boolean; onClose: () => void }) {
   const pathname = usePathname();
+  const isOwner = useIsOwner();
+  const newOrders = useNewOrders(pathname);
   const navRef = useRef<HTMLElement>(null);
-  const [unreadOrdersCount, setUnreadOrdersCount] = useState(0);
-  const LAST_SEEN_KEY = 'adminOrdersLastSeenAt';
+  const current = MENU.find(({ items }) => items.some((item) => isOn(pathname, item)))?.id;
+  const [folded, setFolded] = useState(readFolded);
+  const [lastGroup, setLastGroup] = useState<string>();
 
+  // A folded group opens when you go to one of its pages. After that you can fold it again.
+  if (current !== lastGroup) {
+    setLastGroup(current);
+    if (current && folded.includes(current)) setFolded(folded.filter((id) => id !== current));
+  }
+
+  const toggle = (id: string) => {
+    const next = folded.includes(id) ? folded.filter((other) => other !== id) : [...folded, id];
+    setFolded(next);
+    localStorage.setItem(FOLDED_KEY, JSON.stringify(next));
+  };
+
+  // After a reload the menu is where you left it.
   useEffect(() => {
-    const key = 'adminSidebarScrollTop';
-    const saved = sessionStorage.getItem(key);
-    if (navRef.current && saved) {
-      navRef.current.scrollTop = Number(saved) || 0;
-    }
+    if (navRef.current) navRef.current.scrollTop = Number(sessionStorage.getItem(SCROLL_KEY)) || 0;
+    const save = () => sessionStorage.setItem(SCROLL_KEY, String(navRef.current?.scrollTop ?? 0));
+    window.addEventListener('pagehide', save);
+    return () => window.removeEventListener('pagehide', save);
+  }, []);
 
-    const el = navRef.current;
-    if (!el) return;
-    const handleScroll = () => {
-      sessionStorage.setItem(key, String(el.scrollTop));
-    };
-    el.addEventListener('scroll', handleScroll, { passive: true });
-    return () => el.removeEventListener('scroll', handleScroll);
-  }, [pathname]);
-
+  // On a phone the menu lies over the page and closes with Escape, a click beside it or a chosen page.
   useEffect(() => {
-    let intervalId: ReturnType<typeof setInterval> | null = null;
+    if (!isOpen) return;
+    navRef.current?.querySelector('a')?.focus();
+    const close = (event: KeyboardEvent) => event.key === 'Escape' && onClose();
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [isOpen, onClose]);
 
-    const refreshUnreadOrders = async () => {
-      try {
-        const storedLastSeen = localStorage.getItem(LAST_SEEN_KEY);
-        if (!storedLastSeen) {
-          localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
-          setUnreadOrdersCount(0);
-          return;
-        }
-        const lastSeenAt = Number(storedLastSeen);
-        if (!Number.isFinite(lastSeenAt) || lastSeenAt <= 0) {
-          localStorage.setItem(LAST_SEEN_KEY, String(Date.now()));
-          setUnreadOrdersCount(0);
-          return;
-        }
-
-        const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
-        const response = await fetch(`${API_BASE_URL}/api/orders`, {
-          cache: 'no-store',
-          headers: { 'ngrok-skip-browser-warning': 'true' }
-        });
-        const result = await response.json().catch(() => null);
-        if (!response.ok || !result?.success || !Array.isArray(result?.data)) {
-          return;
-        }
-        const unseen = result.data.filter((order: any) => {
-          const createdAtRaw = order?.created_at || order?.createdAt;
-          const createdAt = createdAtRaw ? new Date(createdAtRaw).getTime() : 0;
-          return createdAt > lastSeenAt;
-        });
-        setUnreadOrdersCount(unseen.length);
-      } catch {
-        // keep badge stable on transient fetch issues
-      }
-    };
-
-    refreshUnreadOrders();
-    intervalId = setInterval(refreshUnreadOrders, 30000);
-
-    const handleSeenUpdate = () => {
-      refreshUnreadOrders();
-    };
-    const handleStorage = (event: StorageEvent) => {
-      if (event.key === LAST_SEEN_KEY) {
-        refreshUnreadOrders();
-      }
-    };
-    const handleWindowFocus = () => {
-      refreshUnreadOrders();
-    };
-    const handleVisibilityChange = () => {
-      if (!document.hidden) refreshUnreadOrders();
-    };
-
-    window.addEventListener('admin-orders-seen-updated', handleSeenUpdate);
-    window.addEventListener('storage', handleStorage);
-    window.addEventListener('focus', handleWindowFocus);
-    document.addEventListener('visibilitychange', handleVisibilityChange);
-
-    return () => {
-      if (intervalId) clearInterval(intervalId);
-      window.removeEventListener('admin-orders-seen-updated', handleSeenUpdate);
-      window.removeEventListener('storage', handleStorage);
-      window.removeEventListener('focus', handleWindowFocus);
-      document.removeEventListener('visibilitychange', handleVisibilityChange);
-    };
-  }, [LAST_SEEN_KEY, pathname]);
-
-  return (
-      <aside
+  const link = (item: MenuItem) => {
+    const isActive = isOn(pathname, item);
+    const badge = item.href === '/admin/orders' && newOrders > 0 ? (newOrders > 99 ? '99+' : newOrders) : null;
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={onClose}
+        title={isSmall ? item.label : undefined}
+        aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'border-r border-border bg-sidebar text-sidebar-foreground flex flex-col h-screen fixed left-0 top-0 overflow-x-hidden w-60'
+          'admin-nav-item relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+          isActive ? 'active bg-sidebar-accent' : 'hover:bg-sidebar-accent/60',
+          isSmall && 'lg:w-9'
         )}
       >
-        {/* Logo */}
-        <div className="p-4 border-b border-sidebar-border">
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded bg-primary flex items-center justify-center">
-              <ShoppingBasket className="w-5 h-5 text-primary-foreground" />
+        <item.icon className="size-4 shrink-0" aria-hidden />
+        <span className={cn('truncate transition-opacity duration-150', isSmall && 'lg:opacity-0')}>{item.label}</span>
+        {badge && (
+          <span className={cn(
+            'flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold text-white',
+            isSmall ? 'lg:absolute lg:left-5 lg:-top-1 lg:h-4 lg:min-w-4 lg:px-1 max-lg:ml-auto' : 'ml-auto'
+          )}>
+            {badge}
+          </span>
+        )}
+      </Link>
+    );
+  };
+
+  return (
+    <>
+      {isOpen && <div className="fixed inset-0 z-40 bg-black/50 lg:hidden" aria-hidden="true" onClick={onClose} />}
+      <aside
+        id="admin-menu"
+        className={cn(
+          'admin-sidebar fixed left-0 top-0 z-50 h-dvh w-60 overflow-hidden border-r border-border bg-sidebar text-sidebar-foreground lg:z-auto',
+          isSmall && 'lg:w-15',
+          !isOpen && 'max-lg:-translate-x-full max-lg:invisible'
+        )}
+      >
+        {/* The inside keeps its full width. Only the frame around it gets smaller, so nothing in it has to move. */}
+        <div className="flex h-full w-60 flex-col">
+          <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-3.5">
+            <div className="flex size-8 shrink-0 items-center justify-center rounded bg-primary">
+              <ShoppingBasket className="size-5 text-primary-foreground" aria-hidden />
             </div>
-            <span className="logo-text font-semibold text-sm">
-              Tulsi - ADMIN
-            </span>
+            <span className={cn('text-sm font-semibold transition-opacity duration-150', isSmall && 'lg:opacity-0')}>Tulsi - ADMIN</span>
           </div>
+
+          <nav ref={navRef} aria-label="Admin" className={cn('admin-scrollbar flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-3', isSmall && 'lg:[scrollbar-width:none]')}>
+            {link(DASHBOARD)}
+            {MENU.map(({ id, label, items }) => {
+              const shown = items.filter((item) => isOwner || !isOwnerPage(item.href));
+              const isFolded = folded.includes(id);
+              return (
+                <section key={id} aria-label={label} className={cn('mt-3', isSmall && 'lg:mt-2 lg:w-9 lg:border-t lg:border-sidebar-border lg:pt-2')}>
+                  <button
+                    type="button"
+                    aria-expanded={!isFolded}
+                    aria-controls={`menu-${id}`}
+                    onClick={() => toggle(id)}
+                    className={cn(
+                      'flex h-7 w-full items-center justify-between rounded-md px-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                      isSmall && 'lg:hidden'
+                    )}
+                  >
+                    {label}
+                    <ChevronDown className={cn('size-3.5 transition-transform duration-150', isFolded && '-rotate-90')} aria-hidden />
+                  </button>
+                  <div id={`menu-${id}`} className={cn('space-y-0.5', isFolded && (isSmall ? 'max-lg:hidden' : 'hidden'))}>{shown.map(link)}</div>
+                </section>
+              );
+            })}
+          </nav>
+
+          <p className={cn('shrink-0 border-t border-sidebar-border px-4 py-3 text-xs text-muted-foreground', isSmall && 'lg:invisible')}>
+            © {new Date().getFullYear()} Tulsi
+          </p>
         </div>
-
-        {/* Navigation */}
-        <nav ref={navRef} className="admin-scrollbar flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = pathname === item.href || pathname.startsWith(item.href + '/');
-
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={cn(
-                  'admin-nav-item relative flex items-center rounded-md text-xs font-medium transition-colors',
-                  isActive && 'active',
-                  isActive
-                    ? 'bg-sidebar-accent text-sidebar-foreground'
-                    : 'text-sidebar-foreground hover:bg-sidebar-accent/50',
-                  'gap-2 px-2.5 py-2'
-                )}
-                aria-current={isActive ? 'page' : undefined}
-              >
-                <Icon className="admin-sidebar-icon w-3.5 h-3.5" />
-                <span className="admin-sidebar-label">{item.label}</span>
-                {item.href === '/admin/orders' && unreadOrdersCount > 0 && (
-                  <span className="ml-auto min-w-5 h-5 px-1.5 rounded-full bg-red-500 text-white text-[10px] font-semibold flex items-center justify-center">
-                    {unreadOrdersCount > 99 ? '99+' : unreadOrdersCount}
-                  </span>
-                )}
-              </Link>
-            );
-          })}
-        </nav>
-
-        {/* Footer */}
-        <div className="p-4 border-t border-sidebar-border">
-          <div className="text-xs text-sidebar-foreground/60">
-            © 2024 FoodAdmin
-          </div>
-        </div>
-    </aside>
+      </aside>
+    </>
   );
-}
+});

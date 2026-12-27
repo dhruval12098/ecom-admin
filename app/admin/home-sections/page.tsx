@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { AdminLayout } from "@/components/admin/admin-layout";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -13,6 +12,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatCurrency } from "@/lib/currency";
 import { useToast } from "@/hooks/use-toast";
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -99,7 +100,6 @@ export default function HomeSectionsPage() {
   const [bannerLinkUrl, setBannerLinkUrl] = useState(""); 
   const [bannerCtaLabel, setBannerCtaLabel] = useState(""); 
   const [uploadingBannerImage, setUploadingBannerImage] = useState(false); 
-  const [sectionOrderDrafts, setSectionOrderDrafts] = useState<Record<string, string>>({}); 
   const [sectionOrderList, setSectionOrderList] = useState<string[]>([]);
 
   const tabs = useMemo(() => {
@@ -120,18 +120,13 @@ export default function HomeSectionsPage() {
     try {
       setLoading(true);
       const [defsRes, productsRes] = await Promise.all([
-        fetch(`${API_BASE_URL}/api/homepage-section-defs?include_inactive=1`),
-        fetch(`${API_BASE_URL}/api/products`),
+        apiFetch(`${API_BASE_URL}/api/homepage-section-defs?include_inactive=1`),
+        apiFetch(`${API_BASE_URL}/api/products`),
       ]);
 
       const defsJson = await defsRes.json().catch(() => ({})); 
       const defsData = Array.isArray(defsJson?.data) ? defsJson.data : []; 
       setSectionDefs(defsData); 
-      setSectionOrderDrafts( 
-        Object.fromEntries( 
-          defsData.map((def: any) => [def.section_key, String(def.sort_order ?? 0)]) 
-        ) 
-      ); 
       setSectionOrderList(
         (defsData || [])
           .filter((def: any) => def?.section_key && def?.is_active !== false)
@@ -164,7 +159,7 @@ export default function HomeSectionsPage() {
 
       const sectionResponses = await Promise.all( 
         keysToLoad.map((key: string) => 
-          fetch(`${API_BASE_URL}/api/homepage-sections?section=${encodeURIComponent(key)}`) 
+          apiFetch(`${API_BASE_URL}/api/homepage-sections?section=${encodeURIComponent(key)}`) 
         ) 
       );
 
@@ -182,6 +177,7 @@ export default function HomeSectionsPage() {
       setSections(sectionEntries);
     } catch (error) {
       setSections({});
+      showError('Could not load the home sections', error);
     } finally {
       setLoading(false);
     }
@@ -189,7 +185,7 @@ export default function HomeSectionsPage() {
 
   const loadSection = async (sectionKey: string) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/homepage-sections?section=${sectionKey}`);
+      const response = await apiFetch(`${API_BASE_URL}/api/homepage-sections?section=${sectionKey}`);
       if (!response.ok) return;
       const result = await response.json();
       setSections((prev) => ({
@@ -197,7 +193,7 @@ export default function HomeSectionsPage() {
         [sectionKey]: Array.isArray(result?.data) ? result.data : []
       }));
     } catch (error) {
-      // ignore
+      showError('Could not load this section', error);
     }
   };
 
@@ -211,10 +207,6 @@ export default function HomeSectionsPage() {
     setBannerImageUrl(String(activeDef.image_url || ''));
     setBannerLinkUrl(String(activeDef.link_url || ''));
     setBannerCtaLabel(String(activeDef.cta_label || ''));
-    setSectionOrderDrafts((prev) => ({
-      ...prev,
-      [activeDef.section_key]: String(activeDef.sort_order ?? 0)
-    }));
   }, [activeDef?.id]);
 
   const productMap = useMemo(() => {
@@ -267,7 +259,7 @@ export default function HomeSectionsPage() {
     try {
       setBusyId(productId);
       setErrorMessage("");
-      const response = await fetch(`${API_BASE_URL}/api/homepage-sections`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/homepage-sections`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ section: activeTab, productId, variantId: variantId ?? null })
@@ -293,7 +285,7 @@ export default function HomeSectionsPage() {
     try {
       setBusyId(itemId);
       setErrorMessage("");
-      const response = await fetch(`${API_BASE_URL}/api/homepage-sections/${itemId}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/homepage-sections/${itemId}`, {
         method: "DELETE"
       });
       const result = await response.json();
@@ -331,7 +323,7 @@ export default function HomeSectionsPage() {
         sort_order: defaultSortOrder
       }; 
  
-      const response = await fetch(`${API_BASE_URL}/api/homepage-section-defs`, { 
+      const response = await apiFetch(`${API_BASE_URL}/api/homepage-section-defs`, { 
         method: "POST", 
         headers: { "Content-Type": "application/json" }, 
         body: JSON.stringify(payload)
@@ -369,7 +361,7 @@ export default function HomeSectionsPage() {
         sort_order: activeDef.sort_order ?? 0,
         is_active: activeDef.is_active !== false
       };
-      const response = await fetch(`${API_BASE_URL}/api/homepage-section-defs`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/homepage-section-defs`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
@@ -383,42 +375,6 @@ export default function HomeSectionsPage() {
     } catch (error: any) {
       setErrorMessage(error?.message || "Failed to save banner");
     }
-  };
-
-  const handleSaveSectionOrder = async () => { 
-    try { 
-      if (!activeDef) return; 
-      setErrorMessage(""); 
-      const sortOrderRaw = sectionOrderDrafts[activeDef.section_key]; 
-      const sortOrder = Number(sortOrderRaw);
-      const payload = {
-        section_key: activeDef.section_key,
-        title: activeDef.title,
-        type: activeDef.type,
-        subtitle: activeDef.subtitle ?? null,
-        image_url: activeDef.image_url ?? null,
-        link_url: activeDef.link_url ?? null,
-        cta_label: activeDef.cta_label ?? null,
-        card_size: activeDef.card_size ?? null,
-        sort_order: Number.isFinite(sortOrder) ? sortOrder : 0,
-        is_active: activeDef.is_active !== false
-      };
-
-      const response = await fetch(`${API_BASE_URL}/api/homepage-section-defs`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
-      });
-      const result = await response.json();
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || "Failed to save section order");
-      }
-
-      await loadAll();
-      toast({ title: "Saved", description: "Section order updated." });
-    } catch (error: any) {
-      setErrorMessage(error?.message || "Failed to save section order");
-    } 
   }; 
 
   const moveSectionOrderItem = (fromIndex: number, toIndex: number) => {
@@ -452,7 +408,7 @@ export default function HomeSectionsPage() {
           sort_order: i,
           is_active: def.is_active !== false,
         };
-        const response = await fetch(`${API_BASE_URL}/api/homepage-section-defs`, {
+        const response = await apiFetch(`${API_BASE_URL}/api/homepage-section-defs`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -476,7 +432,7 @@ export default function HomeSectionsPage() {
     formData.append("contentType", file.type);
     formData.append("folder", folder);
 
-    const response = await fetch(`${API_BASE_URL}/api/storage`, {
+    const response = await apiFetch(`${API_BASE_URL}/api/storage`, {
       method: "POST",
       body: formData
     });
@@ -509,6 +465,7 @@ export default function HomeSectionsPage() {
       toast({ title: "Uploaded", description: "Banner image uploaded." });
     } catch (error: any) {
       setErrorMessage(error?.message || "Upload failed");
+      showError('Upload failed', error);
     } finally {
       setUploadingBannerImage(false);
       if (input) input.value = "";
@@ -520,7 +477,7 @@ export default function HomeSectionsPage() {
     try {
       setDeletingSectionId(def.id);
       setErrorMessage("");
-      const response = await fetch(`${API_BASE_URL}/api/homepage-section-defs/${def.id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/homepage-section-defs/${def.id}`, {
         method: "DELETE"
       });
       const result = await response.json().catch(() => ({}));
@@ -541,8 +498,7 @@ export default function HomeSectionsPage() {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Homepage Sections</h1>
           <p className="text-sm text-muted-foreground">Manage homepage product sections and banners.</p>
@@ -634,12 +590,14 @@ export default function HomeSectionsPage() {
 
           <TabsContent value="all" className="space-y-4">
             <Tabs value={activeTab} onValueChange={setActiveTab}>
-              <TabsList>
-                {tabs.map((section) => (
-                  <TabsTrigger key={section.key} value={section.key}>
-                    {section.label}
-                  </TabsTrigger>
-                ))}
+              <div className="flex flex-wrap items-center gap-2">
+                <TabsList className="h-auto flex-wrap">
+                  {tabs.map((section) => (
+                    <TabsTrigger key={section.key} value={section.key}>
+                      {section.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
                 <Dialog open={createDialogOpen} onOpenChange={setCreateDialogOpen}>
                   <DialogTrigger asChild>
                     <Button variant="outline" className="ml-2" onClick={() => setCreateDialogOpen(true)}>
@@ -652,25 +610,25 @@ export default function HomeSectionsPage() {
                     </DialogHeader>
                     <div className="space-y-3">
                       <div className="space-y-1">
-                        <div className="text-sm font-medium">Section Key</div>
-                        <Input
+                        <label htmlFor="section-section-key" className="text-sm font-medium">Section Key</label>
+                        <Input id="section-section-key"
                           value={newSectionKey}
                           onChange={(e) => setNewSectionKey(e.target.value)}
                           placeholder="e.g. weekly_specials"
                         />
                       </div>
                       <div className="space-y-1">
-                        <div className="text-sm font-medium">Title</div>
-                        <Input
+                        <label htmlFor="section-title" className="text-sm font-medium">Title</label>
+                        <Input id="section-title"
                           value={newSectionTitle}
                           onChange={(e) => setNewSectionTitle(e.target.value)}
                           placeholder="e.g. Weekly Specials"
                         />
                       </div>
                       <div className="space-y-1">
-                        <div className="text-sm font-medium">Type</div>
+                        <label htmlFor="section-type" className="text-sm font-medium">Type</label>
                         <Select value={newSectionType} onValueChange={(value) => setNewSectionType(value as any)}>
-                          <SelectTrigger className="h-9 w-full rounded-lg border border-gray-200 bg-white">
+                          <SelectTrigger id="section-type" className="h-9 w-full rounded-lg border border-gray-200 bg-white">
                             <SelectValue placeholder="Select type" />
                           </SelectTrigger>
                           <SelectContent>
@@ -691,7 +649,7 @@ export default function HomeSectionsPage() {
                     </DialogFooter>
                   </DialogContent>
                 </Dialog>
-              </TabsList>
+              </div>
 
               {tabs.map((section) => (
                 <TabsContent key={section.key} value={section.key} className="space-y-4">
@@ -761,7 +719,7 @@ export default function HomeSectionsPage() {
                                                   }));
                                                 }}
                                               >
-                                                <SelectTrigger className="h-9 w-full min-w-[120px] rounded-lg border border-gray-200 bg-white">
+                                                <SelectTrigger aria-label="Variant" className="h-9 w-full min-w-[120px] rounded-lg border border-gray-200 bg-white">
                                                   <SelectValue placeholder="Select variant" />
                                                 </SelectTrigger>
                                                 <SelectContent>
@@ -812,25 +770,25 @@ export default function HomeSectionsPage() {
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                       <div className="space-y-1">
-                        <div className="text-sm font-medium">Subtitle</div>
-                        <Input value={bannerSubtitle} onChange={(e) => setBannerSubtitle(e.target.value)} />
+                        <label htmlFor="section-subtitle" className="text-sm font-medium">Subtitle</label>
+                        <Input id="section-subtitle" value={bannerSubtitle} onChange={(e) => setBannerSubtitle(e.target.value)} />
                       </div>
                       <div className="space-y-1">
-                        <div className="text-sm font-medium">CTA Label</div>
-                        <Input value={bannerCtaLabel} onChange={(e) => setBannerCtaLabel(e.target.value)} placeholder="e.g. Shop now" />
+                        <label htmlFor="section-cta-label" className="text-sm font-medium">CTA Label</label>
+                        <Input id="section-cta-label" value={bannerCtaLabel} onChange={(e) => setBannerCtaLabel(e.target.value)} placeholder="e.g. Shop now" />
                       </div>
                       <div className="space-y-1 md:col-span-2">
-                        <div className="text-sm font-medium">Banner Image</div>
+                        <label htmlFor="section-banner-image" className="text-sm font-medium">Banner Image</label>
                         <div className="flex flex-col gap-2">
-                          <Input type="file" accept="image/*" onChange={handleBannerImageUpload} disabled={uploadingBannerImage} />
+                          <Input id="section-banner-image" type="file" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" onChange={handleBannerImageUpload} disabled={uploadingBannerImage} />
                           <div className="text-xs text-muted-foreground">
                             {uploadingBannerImage ? "Uploading..." : bannerImageUrl ? `Uploaded: ${bannerImageUrl}` : "No image uploaded yet."}
                           </div>
                         </div>
                       </div>
                       <div className="space-y-1 md:col-span-2">
-                        <div className="text-sm font-medium">Link URL</div>
-                        <Input value={bannerLinkUrl} onChange={(e) => setBannerLinkUrl(e.target.value)} placeholder="/specials or https://..." />
+                        <label htmlFor="section-link-url" className="text-sm font-medium">Link URL</label>
+                        <Input id="section-link-url" value={bannerLinkUrl} onChange={(e) => setBannerLinkUrl(e.target.value)} placeholder="/specials or https://..." />
                       </div>
                     </div>
                     {errorMessage ? <div className="text-sm text-destructive">{errorMessage}</div> : null}
@@ -891,6 +849,5 @@ export default function HomeSectionsPage() {
           </TabsContent>
         </Tabs>
       </div> 
-    </AdminLayout> 
   ); 
 }

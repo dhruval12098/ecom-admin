@@ -3,12 +3,13 @@
 import { useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import SpecialProductForm from '../../_components/special-product-form';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 const fetchJson = async (url: string) => {
-  const res = await fetch(url, { cache: 'no-store' });
+  const res = await apiFetch(url, { cache: 'no-store' });
   const json = await res.json();
   if (!json?.success) return null;
   return json.data ?? null;
@@ -42,10 +43,11 @@ export default function EditSpecialProductPage() {
         } else {
           setSubcategories([]);
         }
-      } catch {
+      } catch (error) {
         setCategories([]);
         setSubcategories([]);
         setProduct(null);
+        showError('Could not load the product', error);
       } finally {
         setIsLoading(false);
       }
@@ -55,9 +57,7 @@ export default function EditSpecialProductPage() {
 
   if (isLoading) {
     return (
-      <AdminLayout>
-        <div className="text-sm text-muted-foreground">Loading...</div>
-      </AdminLayout>
+      <div className="text-sm text-muted-foreground">Loading...</div>
     );
   }
 

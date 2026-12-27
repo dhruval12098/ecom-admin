@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import {
 
@@ -14,6 +14,9 @@ import {
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
+import { toLocalInput } from '@/lib/local-time';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -49,13 +52,13 @@ export default function EditPricingPage() {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/products`);
+        const response = await apiFetch(`${API_BASE_URL}/api/products`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setProducts(result.data);
         }
       } catch (error) {
-        // keep UI stable on failure
+        showError('Could not load the products', error);
       }
     };
     fetchProducts();
@@ -64,13 +67,13 @@ export default function EditPricingPage() {
   useEffect(() => {
     const fetchSpecialProducts = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-products`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-products`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSpecialProducts(result.data);
         }
-      } catch {
-        // keep UI stable on failure
+      } catch (error) {
+        showError('Could not load the special products', error);
       }
     };
     fetchSpecialProducts();
@@ -89,15 +92,16 @@ export default function EditPricingPage() {
         return;
       }
       try {
-        const response = await fetch(`${API_BASE_URL}/api/products/${form.productId}/variants`);
+        const response = await apiFetch(`${API_BASE_URL}/api/products/${form.productId}/variants`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setVariants(result.data);
         } else {
           setVariants([]);
         }
-      } catch {
+      } catch (error) {
         setVariants([]);
+        showError('Could not load the choices of this product', error);
       }
     };
     loadVariants();
@@ -114,7 +118,7 @@ export default function EditPricingPage() {
   useEffect(() => {
     const fetchSchedule = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/scheduled-pricing/${id}`);
+        const response = await apiFetch(`${API_BASE_URL}/api/scheduled-pricing/${id}`);
         const result = await response.json();
         if (result.success && result.data) {
           const s = result.data;
@@ -128,8 +132,8 @@ export default function EditPricingPage() {
             normalPrice: String(s.normal_price || ''),
             scheduledPrice: String(s.scheduled_price || ''),
             scheduleType: existingType,
-            startAt: s.start_at ? new Date(s.start_at).toISOString().slice(0, 16) : '',
-            endAt: s.end_at ? new Date(s.end_at).toISOString().slice(0, 16) : '',
+            startAt: toLocalInput(s.start_at),
+            endAt: toLocalInput(s.end_at),
             status: s.status || 'scheduled',
             notes: s.notes || ''
           });
@@ -137,7 +141,7 @@ export default function EditPricingPage() {
           setCustomScheduleType(isCustomType ? existingType : '');
         }
       } catch (error) {
-        // keep UI stable on failure
+        showError('Could not load the price plan', error);
       }
     };
     if (id) fetchSchedule();
@@ -154,8 +158,10 @@ export default function EditPricingPage() {
       scheduleTypeOption === '__custom'
         ? customScheduleType.trim()
         : scheduleTypeOption;
-    if (!resolvedScheduleType) return;
-    if (!form.productId || !form.normalPrice || !form.scheduledPrice || !form.startAt || !form.endAt) return;
+    if (!resolvedScheduleType || !form.productId || !form.normalPrice || !form.scheduledPrice || !form.startAt || !form.endAt) {
+      showError('Not saved', 'Fill in the product, the type, both prices, and the start and end time.');
+      return;
+    }
 
     const normalPrice = Number(form.normalPrice);
     const scheduledPrice = Number(form.scheduledPrice);
@@ -163,7 +169,7 @@ export default function EditPricingPage() {
 
     try {
       setIsSaving(true);
-      const response = await fetch(`${API_BASE_URL}/api/scheduled-pricing/${id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/scheduled-pricing/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -183,208 +189,207 @@ export default function EditPricingPage() {
       });
       const result = await response.json();
       if (!result.success) throw new Error(result.error || 'Update failed');
+      toast({ title: 'Price plan saved' });
       router.push('/admin/pricing');
     } catch (error) {
-      // ignore to keep UI stable
+      showError('Not saved', error);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-2xl">
-        <div className="flex items-center gap-4">
+    <div className="space-y-6 max-w-2xl">
+      <div className="flex items-center gap-4">
+        <Button aria-label="Back" variant="outline" size="icon" asChild>
           <Link href="/admin/pricing">
-            <Button variant="outline" size="icon">
-              <ArrowLeft className="w-4 h-4" />
-            </Button>
+            <ArrowLeft className="w-4 h-4" />
           </Link>
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Edit Pricing Schedule</h1>
-            <p className="text-muted-foreground text-sm mt-1">Update a time-based price</p>
-          </div>
+        </Button>
+        <div>
+          <h1 className="text-3xl font-semibold text-foreground">Edit Pricing Schedule</h1>
+          <p className="text-muted-foreground text-sm mt-1">Update a time-based price</p>
+        </div>
+      </div>
+
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div>
+          <label htmlFor="product-type" className="block text-sm font-medium text-foreground mb-2">Product Type</label>
+          <Select
+            value={form.productType}
+            onValueChange={(value) => setForm((prev) => ({
+              ...prev,
+              productType: value,
+              productId: '',
+              variantId: '',
+              normalPrice: ''
+            }))}
+          >
+            <SelectTrigger id="product-type" className="w-full">
+              <SelectValue placeholder="Select a product type" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="normal">Normal Product</SelectItem>
+              <SelectItem value="special">Special Product</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div>
+          <label htmlFor="product" className="block text-sm font-medium text-foreground mb-2">Product</label>
+          <Select
+            value={form.productId}
+            onValueChange={(value) => setForm((prev) => ({ ...prev, productId: value }))}
+          >
+            <SelectTrigger id="product" className="w-full">
+              <SelectValue placeholder="Select a product" />
+            </SelectTrigger>
+            <SelectContent>
+              {(form.productType === 'special' ? specialProducts : products).map((p) => (
+                <SelectItem key={p.id} value={String(p.id)}>
+                  {p.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-5">
+        {variants.length > 0 && (
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Product Type</label>
+            <label htmlFor="variant" className="block text-sm font-medium text-foreground mb-2">Variant</label>
             <Select
-              value={form.productType}
-              onValueChange={(value) => setForm((prev) => ({
-                ...prev,
-                productType: value,
-                productId: '',
-                variantId: '',
-                normalPrice: ''
-              }))}
+              value={form.variantId}
+              onValueChange={(value) => setForm((prev) => ({ ...prev, variantId: value }))}
             >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a product type" />
+              <SelectTrigger id="variant" className="w-full">
+                <SelectValue placeholder="Select a variant" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="normal">Normal Product</SelectItem>
-                <SelectItem value="special">Special Product</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Product</label>
-            <Select
-              value={form.productId}
-              onValueChange={(value) => setForm((prev) => ({ ...prev, productId: value }))}
-            >
-              <SelectTrigger className="w-full">
-                <SelectValue placeholder="Select a product" />
-              </SelectTrigger>
-              <SelectContent>
-                {(form.productType === 'special' ? specialProducts : products).map((p) => (
-                  <SelectItem key={p.id} value={String(p.id)}>
-                    {p.name}
+                {variants.map((v) => (
+                  <SelectItem key={v.id} value={String(v.id)}>
+                    {v.name || v.type || `Variant ${v.id}`}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
           </div>
+        )}
 
-          {variants.length > 0 && (
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Variant</label>
-              <Select
-                value={form.variantId}
-                onValueChange={(value) => setForm((prev) => ({ ...prev, variantId: value }))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a variant" />
-                </SelectTrigger>
-                <SelectContent>
-                  {variants.map((v) => (
-                    <SelectItem key={v.id} value={String(v.id)}>
-                      {v.name || v.type || `Variant ${v.id}`}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-          )}
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Normal Price</label>
-              <input
-                type="number"
-                name="normalPrice"
-                value={form.normalPrice}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-2 rounded-md bg-background border border-border"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Scheduled Price</label>
-              <input
-                type="number"
-                name="scheduledPrice"
-                value={form.scheduledPrice}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-2 rounded-md bg-background border border-border"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Schedule Type</label>
-              <Select value={scheduleTypeOption} onValueChange={setScheduleTypeOption}>
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a schedule type" />
-                </SelectTrigger>
-                <SelectContent>
-                  {scheduleTypeOptions.map((opt) => (
-                    <SelectItem key={opt} value={opt}>
-                      {opt.replace(/_/g, ' ')}
-                    </SelectItem>
-                  ))}
-                  <SelectItem value="__custom">Custom...</SelectItem>
-                </SelectContent>
-              </Select>
-              {scheduleTypeOption === '__custom' && (
-                <input
-                  type="text"
-                  value={customScheduleType}
-                  onChange={(e) => setCustomScheduleType(e.target.value)}
-                  placeholder="e.g. new_year_offer"
-                  className="mt-2 w-full px-4 py-2 rounded-md bg-background border border-border"
-                />
-              )}
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Status</label>
-              <Select
-                value={form.status}
-                onValueChange={(value) => setForm((prev) => ({ ...prev, status: value }))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Select a status" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="scheduled">Scheduled</SelectItem>
-                  <SelectItem value="active">Active</SelectItem>
-                  <SelectItem value="ended">Ended</SelectItem>
-                  <SelectItem value="disabled">Disabled</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-4">
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Start Time</label>
-              <input
-                type="datetime-local"
-                name="startAt"
-                value={form.startAt}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-2 rounded-md bg-background border border-border"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-foreground mb-2">End Time</label>
-              <input
-                type="datetime-local"
-                name="endAt"
-                value={form.endAt}
-                onChange={handleChange}
-                required
-                className="w-full px-4 py-2 rounded-md bg-background border border-border"
-              />
-            </div>
-          </div>
-
+        <div className="grid grid-cols-2 gap-4">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Notes (optional)</label>
-            <textarea
-              name="notes"
-              value={form.notes}
+            <label htmlFor="normal-price" className="block text-sm font-medium text-foreground mb-2">Normal Price</label>
+            <input id="normal-price"
+              type="number"
+              name="normalPrice"
+              value={form.normalPrice}
               onChange={handleChange}
-              rows={3}
+              required
               className="w-full px-4 py-2 rounded-md bg-background border border-border"
             />
           </div>
-
-          <div className="flex gap-3">
-            <Button type="submit" disabled={isSaving}>
-              {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-              Save Changes
-            </Button>
-            <Link href="/admin/pricing">
-              <Button variant="outline">Cancel</Button>
-            </Link>
+          <div>
+            <label htmlFor="scheduled-price" className="block text-sm font-medium text-foreground mb-2">Scheduled Price</label>
+            <input id="scheduled-price"
+              type="number"
+              name="scheduledPrice"
+              value={form.scheduledPrice}
+              onChange={handleChange}
+              required
+              className="w-full px-4 py-2 rounded-md bg-background border border-border"
+            />
           </div>
-        </form>
-      </div>
-    </AdminLayout>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="schedule-type" className="block text-sm font-medium text-foreground mb-2">Schedule Type</label>
+            <Select value={scheduleTypeOption} onValueChange={setScheduleTypeOption}>
+              <SelectTrigger id="schedule-type" className="w-full">
+                <SelectValue placeholder="Select a schedule type" />
+              </SelectTrigger>
+              <SelectContent>
+                {scheduleTypeOptions.map((opt) => (
+                  <SelectItem key={opt} value={opt}>
+                    {opt.replace(/_/g, ' ')}
+                  </SelectItem>
+                ))}
+                <SelectItem value="__custom">Custom...</SelectItem>
+              </SelectContent>
+            </Select>
+            {scheduleTypeOption === '__custom' && (
+              <input
+                type="text"
+                value={customScheduleType}
+                onChange={(e) => setCustomScheduleType(e.target.value)}
+                placeholder="e.g. new_year_offer"
+                className="mt-2 w-full px-4 py-2 rounded-md bg-background border border-border"
+              />
+            )}
+          </div>
+          <div>
+            <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
+            <Select
+              value={form.status}
+              onValueChange={(value) => setForm((prev) => ({ ...prev, status: value }))}
+            >
+              <SelectTrigger id="status" className="w-full">
+                <SelectValue placeholder="Select a status" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="scheduled">Scheduled</SelectItem>
+                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="ended">Ended</SelectItem>
+                <SelectItem value="disabled">Disabled</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-4">
+          <div>
+            <label htmlFor="start-time" className="block text-sm font-medium text-foreground mb-2">Start Time</label>
+            <input id="start-time"
+              type="datetime-local"
+              name="startAt"
+              value={form.startAt}
+              onChange={handleChange}
+              required
+              className="w-full px-4 py-2 rounded-md bg-background border border-border"
+            />
+          </div>
+          <div>
+            <label htmlFor="end-time" className="block text-sm font-medium text-foreground mb-2">End Time</label>
+            <input id="end-time"
+              type="datetime-local"
+              name="endAt"
+              value={form.endAt}
+              onChange={handleChange}
+              required
+              className="w-full px-4 py-2 rounded-md bg-background border border-border"
+            />
+          </div>
+        </div>
+
+        <div>
+          <label htmlFor="notes-optional" className="block text-sm font-medium text-foreground mb-2">Notes (optional)</label>
+          <textarea id="notes-optional"
+            name="notes"
+            value={form.notes}
+            onChange={handleChange}
+            rows={3}
+            className="w-full px-4 py-2 rounded-md bg-background border border-border"
+          />
+        </div>
+
+        <div className="flex gap-3">
+          <Button type="submit" disabled={isSaving}>
+            {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            Save Changes
+          </Button>
+          <Button variant="outline" asChild>
+            <Link href="/admin/pricing">Cancel</Link>
+          </Button>
+        </div>
+      </form>
+    </div>
   );
 }

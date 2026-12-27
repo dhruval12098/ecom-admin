@@ -1,15 +1,17 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { showError } from '@/lib/show-error';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Upload, Save, Plus, Trash2, X, ArrowLeft } from 'lucide-react';
+import { Save, Plus, Trash2, X, ArrowLeft } from 'lucide-react';
 import { useState, useEffect } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import Link from 'next/link';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -41,7 +43,7 @@ export default function FoundersPage() {
   useEffect(() => {
     const fetchFounders = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/founders`);
+        const response = await apiFetch(`${API_BASE_URL}/api/founders`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setFounders(
@@ -55,11 +57,7 @@ export default function FoundersPage() {
           );
         }
       } catch (error) {
-        toast({
-          title: "Error",
-          description: "Failed to load founders.",
-          variant: "destructive",
-        });
+        showError('Failed to load founders', error);
       } finally {
         setIsLoading(false);
       }
@@ -91,7 +89,7 @@ export default function FoundersPage() {
       formData.append('fileName', file.name);
       formData.append('contentType', file.type);
 
-      const response = await fetch(`${API_BASE_URL}/api/founders/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/founders/upload`, {
         method: 'POST',
         body: formData,
       });
@@ -136,10 +134,10 @@ export default function FoundersPage() {
         description: "Please fill all fields and upload an image for the new founder.",
         variant: "destructive",
       });
-      return;
+      return false;
     }
     try {
-      const response = await fetch(`${API_BASE_URL}/api/founders`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/founders`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -168,6 +166,7 @@ export default function FoundersPage() {
           title: "Success",
           description: "Founder added successfully.",
         });
+        return true;
       } else {
         throw new Error(result.error || 'Failed to add founder');
       }
@@ -177,6 +176,7 @@ export default function FoundersPage() {
         description: 'Failed to add founder: ' + (error as Error).message,
         variant: "destructive",
       });
+      return false;
     }
   };
 
@@ -186,7 +186,7 @@ export default function FoundersPage() {
 
   const handleDeleteFounder = async (id: number) => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/founders/${id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/founders/${id}`, {
         method: 'DELETE',
       });
       const result = await response.json();
@@ -212,10 +212,11 @@ export default function FoundersPage() {
     setIsSaving(true);
     try {
       if (isAddingNew) {
-        await handleAddFounder();
+        // The reason is already on the screen.
+        if (!(await handleAddFounder())) return;
       }
       const updates = founders.map((founder, index) =>
-        fetch(`${API_BASE_URL}/api/founders/${founder.id}`, {
+        apiFetch(`${API_BASE_URL}/api/founders/${founder.id}`, {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -249,8 +250,7 @@ export default function FoundersPage() {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <Button variant="outline" size="sm" asChild className="mb-3 gap-2">
@@ -326,7 +326,7 @@ export default function FoundersPage() {
                     id="newImage"
                     type="file"
                     onChange={(e) => handleImageUpload(e)}
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                     className="flex-1"
                     disabled={isUploading}
                   />
@@ -389,22 +389,30 @@ export default function FoundersPage() {
                         id={`founderImage-${founder.id}`}
                         type="file"
                         onChange={(e) => handleImageUpload(e, founder.id)}
-                        accept="image/*"
+                        accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                         className="flex-1"
                         disabled={isUploading}
                       />
                     </div>
                   </div>
                 </div>
-                <Button 
+                <ConfirmDialog
+                  title="Delete this founder?"
+                  description="This cannot be undone."
+                  confirmText="Delete"
+                  confirmVariant="destructive"
+                  onConfirm={() => handleDeleteFounder(founder.id)}
+                  trigger={
+                    <Button 
                   variant="destructive" 
                   size="sm" 
-                  onClick={() => handleDeleteFounder(founder.id)}
                   className="gap-1"
                 >
                   <Trash2 className="w-4 h-4" />
                   Delete
                 </Button>
+                  }
+                />
               </div>
             </Card>
           ))}
@@ -418,6 +426,5 @@ export default function FoundersPage() {
           </Button>
         </div>
       </div>
-    </AdminLayout>
   );
 }

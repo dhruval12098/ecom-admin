@@ -1,6 +1,5 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { RecentOrdersTable } from '@/components/dashboard/recent-orders-table';
 import { OrdersChart } from '@/components/dashboard/orders-chart';
@@ -14,76 +13,34 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { formatCurrency } from '@/lib/currency';
+import { apiFetch } from '@/lib/api-client';
+import { toLocalDay } from '@/lib/local-time';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 export default function DashboardPage() {
   const [orders, setOrders] = useState<any[]>([]);
   const [products, setProducts] = useState<any[]>([]);
-  const [orderItems, setOrderItems] = useState<any[]>([]);
+  const [bestSellers, setBestSellers] = useState<{ name: string; sales: number; revenue: number }[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [itemsLoading, setItemsLoading] = useState(true);
   const [range, setRange] = useState<'day' | 'week' | 'month'>('week');
 
   useEffect(() => {
-    const fetchData = async () => {
-      try {
-        const [ordersRes, productsRes] = await Promise.all([
-          fetch(`${API_BASE_URL}/api/orders`),
-          fetch(`${API_BASE_URL}/api/products`),
-        ]);
-        const ordersJson = await ordersRes.json();
-        const productsJson = await productsRes.json();
-
-        if (ordersJson.success && Array.isArray(ordersJson.data)) {
-          setOrders(ordersJson.data);
-        }
-        if (productsJson.success && Array.isArray(productsJson.data)) {
-          setProducts(productsJson.data);
-        }
-      } catch (e) {
-        // keep UI stable on failure
-      } finally {
-        setIsLoading(false);
-      }
+    const read = async (path: string) => {
+      const result = await (await apiFetch(`${API_BASE_URL}${path}`)).json();
+      if (!result.success) throw new Error(result.error);
+      return result.data;
     };
-
-    fetchData();
+    Promise.all([read('/api/reports/dashboard'), read('/api/products')])
+      .then(([overview, productList]) => {
+        setOrders(overview.orders);
+        setBestSellers(overview.best_sellers);
+        setProducts(productList);
+      })
+      .catch((e) => showError('Could not load the dashboard', e))
+      .finally(() => setIsLoading(false));
   }, []);
-
-  useEffect(() => {
-    const fetchOrderItems = async () => {
-      setItemsLoading(true);
-      try {
-        const details = await Promise.all(
-          orders.map(async (order) => {
-            const res = await fetch(`${API_BASE_URL}/api/orders/${order.id}`);
-            const result = await res.json();
-            if (!result.success || !result.data) return [];
-            const items = Array.isArray(result.data.items) ? result.data.items : [];
-            return items.map((item: any) => ({
-              product_name: item.product_name,
-              quantity: Number(item.quantity || 0),
-              line_total: Number(item.total_price || Number(item.unit_price || 0) * Number(item.quantity || 0))
-            }));
-          })
-        );
-        setOrderItems(details.flat());
-      } catch (e) {
-        setOrderItems([]);
-      } finally {
-        setItemsLoading(false);
-      }
-    };
-
-    if (orders.length === 0) {
-      setOrderItems([]);
-      setItemsLoading(false);
-      return;
-    }
-
-    fetchOrderItems();
-  }, [orders]);
 
   const rangeLabel = range === 'day' ? 'Today' : range === 'week' ? 'This Week' : 'This Month';
 
@@ -150,38 +107,29 @@ export default function DashboardPage() {
   }, [orders, rangeBounds]);
 
   const formatChange = (current: number, previous: number) => {
-    if (previous <= 0) return '0%';
+    if (previous <= 0) return undefined;
     const pct = ((current - previous) / previous) * 100;
     const sign = pct > 0 ? '+' : '';
     return `${sign}${pct.toFixed(1)}%`;
   };
 
   const todayStats = useMemo(() => {
-    const todayKey = new Date().toISOString().slice(0, 10);
+    const todayKey = toLocalDay();
     const yesterday = new Date();
     yesterday.setDate(yesterday.getDate() - 1);
-    const yKey = yesterday.toISOString().slice(0, 10);
+    const yKey = toLocalDay(yesterday);
 
     let todayOrders = 0;
     let yesterdayOrders = 0;
 
     orders.forEach((order) => {
       if (!order.created_at) return;
-      const key = new Date(order.created_at).toISOString().slice(0, 10);
+      const key = toLocalDay(order.created_at);
       if (key === todayKey) todayOrders += 1;
       if (key === yKey) yesterdayOrders += 1;
     });
 
     return { todayOrders, yesterdayOrders };
-  }, [orders]);
-
-  const totalUsers = useMemo(() => {
-    const ids = new Set<string>();
-    orders.forEach((order) => {
-      const key = String(order.customer_id || order.customer_email || order.customer_phone || order.customer_name || '').trim();
-      if (key) ids.add(key);
-    });
-    return ids.size;
   }, [orders]);
 
   const rangeUsers = useMemo(() => {
@@ -190,8 +138,7 @@ export default function DashboardPage() {
       if (!order.created_at) return;
       const created = new Date(order.created_at);
       if (created < rangeBounds.start || created > rangeBounds.end) return;
-      const key = String(order.customer_id || order.customer_email || order.customer_phone || order.customer_name || '').trim();
-      if (key) ids.add(key);
+      if (order.customer) ids.add(order.customer);
     });
     return ids.size;
   }, [orders, rangeBounds]);
@@ -206,13 +153,13 @@ export default function DashboardPage() {
     for (let i = days - 1; i >= 0; i--) {
       const d = new Date();
       d.setDate(d.getDate() - i);
-      const key = d.toISOString().slice(0, 10);
+      const key = toLocalDay(d);
       buckets[key] = { orders: 0, revenue: 0 };
     }
 
     orders.forEach((order) => {
       if (!order.created_at) return;
-      const key = new Date(order.created_at).toISOString().slice(0, 10);
+      const key = toLocalDay(order.created_at);
       if (!buckets[key]) return;
       buckets[key].orders += 1;
       buckets[key].revenue += Number(order.total_amount || 0);
@@ -225,23 +172,8 @@ export default function DashboardPage() {
     }));
   }, [orders, range]);
 
-  const bestSellers = useMemo(() => {
-    const byProduct: Record<string, { name: string; sales: number; revenue: number }> = {};
-    orderItems.forEach((item) => {
-      const name = item.product_name || 'Unknown';
-      if (!byProduct[name]) byProduct[name] = { name, sales: 0, revenue: 0 };
-      byProduct[name].sales += Number(item.quantity || 0);
-      byProduct[name].revenue += Number(item.line_total || 0);
-    });
-
-    return Object.values(byProduct)
-      .sort((a, b) => b.revenue - a.revenue)
-      .slice(0, 5);
-  }, [orderItems]);
-
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Dashboard</h1>
@@ -250,8 +182,8 @@ export default function DashboardPage() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <label className="text-xs text-muted-foreground">Range</label>
-            <select
+            <label htmlFor="range" className="text-xs text-muted-foreground">Range</label>
+            <select id="range"
               className="h-9 rounded-md bg-card border border-border px-3 text-sm text-foreground"
               value={range}
               onChange={(e) => setRange(e.target.value as 'day' | 'week' | 'month')}
@@ -268,6 +200,7 @@ export default function DashboardPage() {
             title={`Orders (${rangeLabel})`}
             value={`${rangeStats.currentOrders}`}
             change={formatChange(rangeStats.currentOrders, rangeStats.prevOrders)}
+            comparedWith={range === 'day' ? 'from yesterday' : range === 'week' ? 'from last week' : 'from last month'}
             icon={ShoppingCart}
             color="blue"
           />
@@ -275,20 +208,19 @@ export default function DashboardPage() {
             title={`Revenue (${rangeLabel})`}
             value={formatCurrency(rangeStats.currentRevenue)}
             change={formatChange(rangeStats.currentRevenue, rangeStats.prevRevenue)}
+            comparedWith={range === 'day' ? 'from yesterday' : range === 'week' ? 'from last week' : 'from last month'}
             icon={TrendingUp}
             color="green"
           />
           <StatCard
             title="Total Products"
             value={`${products.length}`}
-            change="0%"
             icon={Package}
             color="purple"
           />
           <StatCard
             title={`Customers (${rangeLabel})`}
             value={`${rangeUsers}`}
-            change="0%"
             icon={Users}
             color="orange"
           />
@@ -296,13 +228,13 @@ export default function DashboardPage() {
             title="Today's Orders"
             value={`${todayStats.todayOrders}`}
             change={formatChange(todayStats.todayOrders, todayStats.yesterdayOrders)}
+            comparedWith="from yesterday"
             icon={ShoppingCart}
             color="blue"
           />
           <StatCard
             title="Low Stock Alerts"
             value={`${lowStockCount}`}
-            change="0%"
             icon={AlertCircle}
             color="red"
           />
@@ -313,12 +245,11 @@ export default function DashboardPage() {
             <OrdersChart data={chartData} isLoading={isLoading} />
           </div>
           <div>
-            <BestSellingProducts products={bestSellers} isLoading={itemsLoading} />
+            <BestSellingProducts products={bestSellers} isLoading={isLoading} />
           </div>
         </div>
 
         <RecentOrdersTable />
       </div>
-    </AdminLayout>
   );
 }

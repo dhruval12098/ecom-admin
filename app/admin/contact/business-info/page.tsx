@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { showError } from '@/lib/show-error';
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Save } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -25,7 +26,7 @@ export default function BusinessInfoPage() {
   useEffect(() => {
     const fetchContactInfo = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/contact/info`);
+        const response = await apiFetch(`${API_BASE_URL}/api/contact/info`);
         const result = await response.json();
         if (result.success && result.data) {
           setContactContent({
@@ -36,11 +37,7 @@ export default function BusinessInfoPage() {
           });
         }
       } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to load contact info.',
-          variant: 'destructive',
-        });
+        showError('Failed to load contact info', error);
       } finally {
         setIsLoading(false);
       }
@@ -52,7 +49,7 @@ export default function BusinessInfoPage() {
   const handleSave = async () => {
     setIsSaving(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/contact/info`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/contact/info`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(contactContent),
@@ -66,18 +63,14 @@ export default function BusinessInfoPage() {
         description: 'Business information saved successfully.',
       });
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to save business information.',
-        variant: 'destructive',
-      });
+      showError('Failed to save business information', error);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <AdminLayout>
+    <>
       <Button variant="outline" size="sm" asChild className="mb-3 gap-2">
         <Link href="/admin/content?tab=contact">
           <ArrowLeft className="h-4 w-4" />
@@ -96,8 +89,8 @@ export default function BusinessInfoPage() {
         ) : (
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Visit Our Store (one line per row)</label>
-              <textarea
+              <label htmlFor="visit-our-store-one-line-per-r" className="block text-sm font-medium text-foreground mb-2">Visit Our Store (one line per row)</label>
+              <textarea id="visit-our-store-one-line-per-r"
                 value={contactContent.visitStoreLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, visitStoreLines: e.target.value.split('\n')})}
                 rows={3}
@@ -105,8 +98,8 @@ export default function BusinessInfoPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Email Us (one line per row)</label>
-              <textarea
+              <label htmlFor="email-us-one-line-per-row" className="block text-sm font-medium text-foreground mb-2">Email Us (one line per row)</label>
+              <textarea id="email-us-one-line-per-row"
                 value={contactContent.emailLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, emailLines: e.target.value.split('\n')})}
                 rows={3}
@@ -114,8 +107,8 @@ export default function BusinessInfoPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Call Us (one line per row)</label>
-              <textarea
+              <label htmlFor="call-us-one-line-per-row" className="block text-sm font-medium text-foreground mb-2">Call Us (one line per row)</label>
+              <textarea id="call-us-one-line-per-row"
                 value={contactContent.phoneLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, phoneLines: e.target.value.split('\n')})}
                 rows={3}
@@ -123,8 +116,8 @@ export default function BusinessInfoPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Business Hours (one line per row)</label>
-              <textarea
+              <label htmlFor="business-hours-one-line-per-ro" className="block text-sm font-medium text-foreground mb-2">Business Hours (one line per row)</label>
+              <textarea id="business-hours-one-line-per-ro"
                 value={contactContent.hoursLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, hoursLines: e.target.value.split('\n')})}
                 rows={3}
@@ -138,6 +131,6 @@ export default function BusinessInfoPage() {
           </div>
         )}
       </Card>
-    </AdminLayout>
+    </>
   );
 }

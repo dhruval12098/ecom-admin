@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { toLocalDay } from '@/lib/local-time';
 import { Button } from '@/components/ui/button';
 import { CalendarIcon, Download } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -9,6 +9,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Calendar } from '@/components/ui/calendar';
 import { cn } from '@/lib/utils';
 import { format } from 'date-fns';
+import { apiFetch } from '@/lib/api-client';
+import { SummaryCards, OrderSummaryTable, OrderDetailTable, BookkeepingTable } from './_components/report-tables';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -31,10 +33,9 @@ export default function ReportsPage() {
     []
   );
 
-  const [ordersStatus, setOrdersStatus] = useState('');
-  const [ordersSearch, setOrdersSearch] = useState('');
-  const [ordersFrom, setOrdersFrom] = useState<Date | undefined>(undefined);
-  const [ordersTo, setOrdersTo] = useState<Date | undefined>(undefined);
+  const [ordersStatus] = useState('');
+  const [ordersFrom] = useState<Date | undefined>(undefined);
+  const [ordersTo] = useState<Date | undefined>(undefined);
   const [paymentsFrom, setPaymentsFrom] = useState<Date | undefined>(undefined);
   const [paymentsTo, setPaymentsTo] = useState<Date | undefined>(undefined);
   const [monthlyKey, setMonthlyKey] = useState('');
@@ -43,7 +44,7 @@ export default function ReportsPage() {
 
   const fetchPayments = useCallback(async () => {
     try {
-      const paymentsResponse = await fetch(`${API_BASE_URL}/api/payments`);
+      const paymentsResponse = await apiFetch(`${API_BASE_URL}/api/payments`);
       const paymentsResult = await paymentsResponse.json();
       if (paymentsResult.success && Array.isArray(paymentsResult.data)) {
         setPayments(paymentsResult.data);
@@ -67,7 +68,7 @@ export default function ReportsPage() {
     return () => window.removeEventListener('focus', onFocus);
   }, [fetchPayments]);
 
-  const todayKey = useMemo(() => new Date().toISOString().slice(0, 10), []);
+  const todayKey = useMemo(() => toLocalDay(), []);
   const dailyKey = useMemo(
     () => (dailyDate ? format(dailyDate, 'yyyy-MM-dd') : todayKey),
     [dailyDate, todayKey]
@@ -104,7 +105,7 @@ export default function ReportsPage() {
       if (from) params.set('from', from);
       if (to) params.set('to', to);
       if (status) params.set('status', status);
-      const response = await fetch(`${API_BASE_URL}/api/reports/orders?${params.toString()}`);
+      const response = await apiFetch(`${API_BASE_URL}/api/reports/orders?${params.toString()}`);
       const result = await response.json();
       if (result.success && Array.isArray(result.data)) {
         setOrders(result.data);
@@ -116,17 +117,12 @@ export default function ReportsPage() {
     }
   };
 
-  const formatDateParam = (value: Date | undefined) => {
-    if (!value) return '';
-    return new Date(value).toISOString().slice(0, 10);
-  };
-
   const fetchReportOrdersData = async (from: string, to: string, status: string) => {
     const params = new URLSearchParams();
     if (from) params.set('from', from);
     if (to) params.set('to', to);
     if (status) params.set('status', status);
-    const response = await fetch(`${API_BASE_URL}/api/reports/orders?${params.toString()}`);
+    const response = await apiFetch(`${API_BASE_URL}/api/reports/orders?${params.toString()}`);
     const result = await response.json();
     if (result.success && Array.isArray(result.data)) {
       return result.data;
@@ -149,30 +145,6 @@ export default function ReportsPage() {
   useEffect(() => {
     setDailyPage(1);
   }, [dailyKey, tab]);
-
-  const filteredOrders = useMemo(() => {
-    const fromDate = ordersFrom ? new Date(ordersFrom) : null;
-    const toDate = ordersTo ? new Date(ordersTo) : null;
-    const search = ordersSearch.trim().toLowerCase();
-
-    return orders.filter((order) => {
-      if (!order.created_at) return false;
-      const created = new Date(order.created_at);
-      if (fromDate && created < fromDate) return false;
-      if (toDate) {
-        const end = new Date(toDate);
-        end.setHours(23, 59, 59, 999);
-        if (created > end) return false;
-      }
-      if (ordersStatus && String(order.status || '').toLowerCase() !== ordersStatus) return false;
-      if (search) {
-        const orderId = String(order.order_code || order.order_number || order.id || '').toLowerCase();
-        const name = String(order.customer_name || '').toLowerCase();
-        if (!orderId.includes(search) && !name.includes(search)) return false;
-      }
-      return true;
-    });
-  }, [orders, ordersFrom, ordersTo, ordersStatus, ordersSearch]);
 
   const receivedPayments = useMemo(() => {
     const valid = new Set(['paid', 'success', 'succeeded', 'captured', 'completed', 'confirmed']);
@@ -253,23 +225,11 @@ export default function ReportsPage() {
           taxRate: Number.isFinite(rate) ? rate : 0,
           tax,
           gross: lineTotal + tax,
-          date: order.created_at ? new Date(order.created_at).toISOString().slice(0, 10) : ''
+          date: order.created_at ? toLocalDay(order.created_at) : ''
         };
       });
     });
   }, [reportOrders]);
-
-  const dailyPageCount = useMemo(() => {
-    const size = Math.max(1, Number(dailyPageSize) || 25);
-    return Math.max(1, Math.ceil(dailySoldProducts.length / size));
-  }, [dailySoldProducts.length, dailyPageSize]);
-
-  const paginatedDailySoldProducts = useMemo(() => {
-    const size = Math.max(1, Number(dailyPageSize) || 25);
-    const safePage = Math.min(Math.max(1, dailyPage), dailyPageCount);
-    const start = (safePage - 1) * size;
-    return dailySoldProducts.slice(start, start + size);
-  }, [dailySoldProducts, dailyPage, dailyPageCount, dailyPageSize]);
 
   const buildVatBuckets = (items: any[]) => {
     const buckets: Record<number, number> = { 6: 0, 12: 0, 21: 0 };
@@ -287,7 +247,7 @@ export default function ReportsPage() {
     const byDate: Record<string, { date: string; turnover: number; vat6: number; vat12: number; vat21: number }> = {};
     reportOrders.forEach((order) => {
       if (!order.created_at) return;
-      const dateKey = new Date(order.created_at).toISOString().slice(0, 10);
+      const dateKey = toLocalDay(order.created_at);
       if (!byDate[dateKey]) {
         byDate[dateKey] = { date: dateKey, turnover: 0, vat6: 0, vat12: 0, vat21: 0 };
       }
@@ -335,27 +295,6 @@ export default function ReportsPage() {
     );
   }, [reportOrders]);
 
-  const vatSummary = useMemo(() => {
-    const buckets: Record<string, { rate: number; net: number; vat: number; gross: number }> = {};
-    reportOrders.forEach((order) => {
-      const items = Array.isArray(order.items) ? order.items : [];
-      items.forEach((item: any) => {
-        const rateRaw = item.tax_percent;
-        const rate = rateRaw !== null && rateRaw !== undefined && rateRaw !== '' ? Number(rateRaw) : 0;
-        const key = Number.isFinite(rate) ? String(rate) : '0';
-        const net = Number(item.total_price || 0);
-        const vat = Number.isFinite(rate) ? net * (rate / 100) : 0;
-        if (!buckets[key]) {
-          buckets[key] = { rate: Number.isFinite(rate) ? rate : 0, net: 0, vat: 0, gross: 0 };
-        }
-        buckets[key].net += net;
-        buckets[key].vat += vat;
-        buckets[key].gross += net + vat;
-      });
-    });
-    return Object.values(buckets).sort((a, b) => a.rate - b.rate);
-  }, [reportOrders]);
-
   const paymentByOrder = useMemo(() => {
     const map: Record<string, any> = {};
     payments.forEach((p) => {
@@ -383,65 +322,6 @@ export default function ReportsPage() {
     URL.revokeObjectURL(url);
   };
 
-  const exportOrdersRows = (fileName: string, rows: any[]) => {
-    downloadCsv(
-      fileName,
-      ['Order ID', 'Customer Name', 'Amount', 'Status', 'Date'],
-      rows.map((order) => [
-        order.order_code || order.order_number || order.id || '',
-        order.customer_name || '',
-        Number(order.total_amount || 0).toFixed(2),
-        order.status || '',
-        order.created_at ? new Date(order.created_at).toISOString().slice(0, 10) : ''
-      ])
-    );
-  };
-
-  const exportDetailedOrders = (fileName: string, rows: any[]) => {
-    const lineItems = rows.flatMap((order) => {
-      const items = Array.isArray(order.items) ? order.items : [];
-      if (items.length === 0) {
-        return [[
-          order.order_code || order.order_number || order.id || '',
-          order.created_at ? new Date(order.created_at).toISOString().slice(0, 10) : '',
-          order.customer_name || '',
-          '',
-          '',
-          '',
-          '',
-          '',
-          '',
-          ''
-        ]];
-      }
-      return items.map((item: any) => {
-        const rateRaw = item.tax_percent;
-        const rate = rateRaw !== null && rateRaw !== undefined && rateRaw !== '' ? Number(rateRaw) : 0;
-        const net = Number(item.total_price || 0);
-        const vat = Number.isFinite(rate) ? net * (rate / 100) : 0;
-        const gross = net + vat;
-        return [
-          order.order_code || order.order_number || order.id || '',
-          order.created_at ? new Date(order.created_at).toISOString().slice(0, 10) : '',
-          order.customer_name || '',
-          item.product_name || '',
-          item.variant_name || '',
-          Number(item.quantity || 0),
-          Number(item.unit_price || 0).toFixed(2),
-          Number(item.total_price || 0).toFixed(2),
-          Number.isFinite(rate) ? rate.toFixed(2) : '0',
-          gross.toFixed(2)
-        ];
-      });
-    });
-
-    downloadCsv(
-      fileName,
-      ['Order ID', 'Date', 'Customer', 'Product', 'Variant', 'Qty', 'Unit Price', 'Line Total', 'Tax Rate %', 'Gross (Line)'],
-      lineItems
-    );
-  };
-
   const exportDailySoldProducts = (fileName: string) => {
     downloadCsv(
       fileName,
@@ -458,19 +338,6 @@ export default function ReportsPage() {
         Number(row.taxRate || 0).toFixed(2),
         Number(row.tax || 0).toFixed(2),
         Number(row.gross || 0).toFixed(2)
-      ])
-    );
-  };
-
-  const exportVatSummary = (fileName: string) => {
-    downloadCsv(
-      fileName,
-      ['Tax Rate %', 'Net Amount', 'VAT Amount', 'Gross Amount'],
-      vatSummary.map((row) => [
-        row.rate.toFixed(2),
-        row.net.toFixed(2),
-        row.vat.toFixed(2),
-        row.gross.toFixed(2)
       ])
     );
   };
@@ -494,10 +361,10 @@ export default function ReportsPage() {
         orderNumber: order.order_number || '',
         customer: order.customer_name || '',
         phone: order.customer_phone || '',
-        date: order.created_at ? new Date(order.created_at).toISOString().slice(0, 10) : '',
+        date: order.created_at ? toLocalDay(order.created_at) : '',
         paymentMethod: pay?.method || '',
         transactionId: pay?.transaction_id || '',
-        paymentDate: pay?.created_at ? new Date(pay.created_at).toISOString().slice(0, 10) : '',
+        paymentDate: pay?.created_at ? toLocalDay(pay.created_at) : '',
         paymentStatus: pay?.status || '',
         total: Number(order.total_amount || 0),
         tax: Number(order.tax_amount || 0),
@@ -506,50 +373,6 @@ export default function ReportsPage() {
         vatBuckets
       };
     });
-  };
-
-  const exportOrderDetailRows = (fileName: string, rows: any[]) => {
-    const data = buildOrderReportRows(rows);
-    const vatRates = Array.from(
-      new Set(
-        data.flatMap((row) => Object.keys(row.vatBuckets || {}).map((r) => Number(r)))
-      )
-    ).filter((r) => Number.isFinite(r)).sort((a, b) => a - b);
-    downloadCsv(
-      fileName,
-      [
-        'Order ID',
-        'Order Number',
-        'Customer',
-        'Phone',
-        'Date',
-        'Payment Method',
-        'Transaction ID',
-        'Payment Date',
-        'Payment Status',
-        'Tax',
-        'Discount',
-        ...vatRates.map((r) => `VAT ${r}%`),
-        'Total VAT',
-        'Total'
-      ],
-      data.map((r) => [
-        r.orderId,
-        r.orderNumber,
-        r.customer,
-        r.phone,
-        r.date,
-        r.paymentMethod,
-        r.transactionId,
-        r.paymentDate,
-        r.paymentStatus,
-        Number(r.tax || 0).toFixed(2),
-        Number(r.discount || 0).toFixed(2),
-        ...vatRates.map((rate) => Number(r.vatBuckets?.[rate] || 0).toFixed(2)),
-        Number(r.vat || 0).toFixed(2),
-        Number(r.total || 0).toFixed(2)
-      ])
-    );
   };
 
   const dailyOrderDetailRows = useMemo(() => buildOrderReportRows(reportOrders), [reportOrders, paymentByOrder]);
@@ -600,7 +423,7 @@ export default function ReportsPage() {
     const byDate: Record<string, any[]> = {};
     reportOrders.forEach((order) => {
       if (!order.created_at) return;
-      const dateKey = new Date(order.created_at).toISOString().slice(0, 10);
+      const dateKey = toLocalDay(order.created_at);
       if (!byDate[dateKey]) byDate[dateKey] = [];
       byDate[dateKey].push(order);
     });
@@ -625,18 +448,17 @@ export default function ReportsPage() {
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-semibold text-foreground">Reports</h1>
           <p className="text-muted-foreground text-sm mt-1">Sales and accounting exports</p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant={tab === 'daily' ? 'default' : 'outline'} onClick={() => setTab('daily')}>Daily Sales</Button>
-          <Button variant={tab === 'monthly' ? 'default' : 'outline'} onClick={() => setTab('monthly')}>Monthly Sales</Button>
-          <Button variant={tab === 'bookkeeping' ? 'default' : 'outline'} onClick={() => setTab('bookkeeping')}>Bookkeeping</Button>
-          <Button variant={tab === 'payments' ? 'default' : 'outline'} onClick={() => setTab('payments')}>Payments Received</Button>
+          <Button aria-pressed={tab === 'daily'} variant={tab === 'daily' ? 'default' : 'outline'} onClick={() => setTab('daily')}>Daily Sales</Button>
+          <Button aria-pressed={tab === 'monthly'} variant={tab === 'monthly' ? 'default' : 'outline'} onClick={() => setTab('monthly')}>Monthly Sales</Button>
+          <Button aria-pressed={tab === 'bookkeeping'} variant={tab === 'bookkeeping' ? 'default' : 'outline'} onClick={() => setTab('bookkeeping')}>Bookkeeping</Button>
+          <Button aria-pressed={tab === 'payments'} variant={tab === 'payments' ? 'default' : 'outline'} onClick={() => setTab('payments')}>Payments Received</Button>
         </div>
 
         {tab === 'daily' && (
@@ -686,7 +508,7 @@ export default function ReportsPage() {
             <div className="flex items-center justify-between gap-3 flex-wrap text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
                 <span>Rows</span>
-                <select
+                <select aria-label="Rows per page"
                   className="h-9 rounded-md bg-card border border-border px-2 text-sm text-foreground"
                   value={dailyPageSize}
                   onChange={(e) => setDailyPageSize(Number(e.target.value) || 25)}
@@ -723,8 +545,8 @@ export default function ReportsPage() {
             <div className="flex flex-wrap items-center gap-3 justify-between">
               <div className="flex items-center gap-3">
                 <div>
-                  <label className="text-xs text-muted-foreground">Month</label>
-                  <input
+                  <label htmlFor="month" className="text-xs text-muted-foreground">Month</label>
+                  <input id="month"
                     type="month"
                     className="mt-1 px-3 py-2 rounded-md bg-card border border-border text-foreground text-sm"
                     value={monthlyKey}
@@ -745,8 +567,8 @@ export default function ReportsPage() {
             </div>
             <div className="flex flex-wrap items-end gap-3">
               <div>
-                <label className="text-xs text-muted-foreground">From Month</label>
-                <input
+                <label htmlFor="from-month" className="text-xs text-muted-foreground">From Month</label>
+                <input id="from-month"
                   type="month"
                   className="mt-1 px-3 py-2 rounded-md bg-card border border-border text-foreground text-sm"
                   value={monthlyFrom}
@@ -754,8 +576,8 @@ export default function ReportsPage() {
                 />
               </div>
               <div>
-                <label className="text-xs text-muted-foreground">To Month</label>
-                <input
+                <label htmlFor="to-month" className="text-xs text-muted-foreground">To Month</label>
+                <input id="to-month"
                   type="month"
                   className="mt-1 px-3 py-2 rounded-md bg-card border border-border text-foreground text-sm"
                   value={monthlyTo}
@@ -779,7 +601,7 @@ export default function ReportsPage() {
                   const cursor = new Date(fromDate.getFullYear(), fromDate.getMonth(), fromDate.getDate());
                   const end = new Date(toDate.getFullYear(), toDate.getMonth(), toDate.getDate());
                   while (cursor <= end) {
-                    const key = cursor.toISOString().slice(0, 10);
+                    const key = toLocalDay(cursor);
                     const dayStart = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 0, 0, 0, 0);
                     const dayEnd = new Date(cursor.getFullYear(), cursor.getMonth(), cursor.getDate(), 23, 59, 59, 999);
                     const dayRows = filtered.filter((order: any) => {
@@ -870,7 +692,7 @@ export default function ReportsPage() {
                       p.method || '',
                       p.transaction_id || '',
                       p.status || '',
-                      p.created_at ? new Date(p.created_at).toISOString().slice(0, 10) : ''
+                      p.created_at ? toLocalDay(p.created_at) : ''
                     ])
                   )
                 }
@@ -883,7 +705,7 @@ export default function ReportsPage() {
             <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
                 <span>Rows</span>
-                <select
+                <select aria-label="Rows per page"
                   className="h-9 rounded-md bg-card border border-border px-2 text-sm text-foreground"
                   value={paymentsPageSize}
                   onChange={(e) => setPaymentsPageSize(Number(e.target.value) || 25)}
@@ -922,7 +744,7 @@ export default function ReportsPage() {
               </div>
             </div>
             <div className="bg-card border border-border rounded-lg overflow-hidden">
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Table">
                 <table className="w-full text-xs">
                   <thead className="bg-muted/40 text-muted-foreground border-b border-border">
                     <tr>
@@ -952,7 +774,7 @@ export default function ReportsPage() {
                           <td className="px-6 py-3 text-foreground">{p.transaction_id || '-'}</td>
                           <td className="px-6 py-3 text-foreground">{p.status || '-'}</td>
                           <td className="px-6 py-3 text-foreground whitespace-nowrap">
-                            {p.created_at ? new Date(p.created_at).toISOString().slice(0, 10) : '-'}
+                            {p.created_at ? toLocalDay(p.created_at) : '-'}
                           </td>
                         </tr>
                       ))
@@ -964,236 +786,5 @@ export default function ReportsPage() {
           </div>
         )}
       </div>
-    </AdminLayout>
-  );
-}
-
-function OrdersTable({ rows, isLoading }: { rows: any[]; isLoading: boolean }) {
-  return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/40 text-muted-foreground border-b border-border">
-            <tr>
-              <th className="text-left px-6 py-3 font-medium">Order ID</th>
-              <th className="text-left px-6 py-3 font-medium">Customer Name</th>
-              <th className="text-right px-6 py-3 font-medium">Amount</th>
-              <th className="text-left px-6 py-3 font-medium">Status</th>
-              <th className="text-left px-6 py-3 font-medium">Date</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-6 py-8 text-center text-muted-foreground">
-                  {isLoading ? 'Loading orders...' : 'No orders found.'}
-                </td>
-              </tr>
-            ) : (
-              rows.map((order) => (
-                <tr key={order.id} className="border-t border-border">
-                  <td className="px-6 py-3 text-foreground whitespace-nowrap">
-                    {order.order_code || order.order_number || order.id}
-                  </td>
-                  <td className="px-6 py-3 text-foreground">{order.customer_name || '-'}</td>
-                  <td className="px-6 py-3 text-right text-foreground whitespace-nowrap">
-                    {formatCurrency(order.total_amount)}
-                  </td>
-                  <td className="px-6 py-3 text-foreground">{order.status || '-'}</td>
-                  <td className="px-6 py-3 text-foreground whitespace-nowrap">
-                    {order.created_at ? new Date(order.created_at).toISOString().slice(0, 10) : '-'}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function SummaryCards({ summary }: { summary: { orders: number; subtotal: number; tax: number; shipping: number; discount: number; total: number } }) {
-  const cards = [
-    { label: 'Orders', value: summary.orders.toString() },
-    { label: 'Subtotal', value: formatCurrency(summary.subtotal) },
-    { label: 'Tax', value: formatCurrency(summary.tax) },
-    { label: 'Shipping', value: formatCurrency(summary.shipping) },
-    { label: 'Discounts', value: formatCurrency(summary.discount) },
-    { label: 'Total', value: formatCurrency(summary.total) }
-  ];
-
-  return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
-      {cards.map((card) => (
-        <div key={card.label} className="border border-border rounded-lg bg-card px-4 py-3">
-          <p className="text-xs text-muted-foreground">{card.label}</p>
-          <p className="text-base font-semibold text-foreground">{card.value}</p>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function OrderSummaryTable({
-  rows
-}: {
-  rows: Array<{ label: string; turnover: number; vat6: number; vat12: number; vat21: number; totalVat: number }>;
-}) {
-  return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/40 text-muted-foreground border-b border-border">
-            <tr>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Date</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Total Turnover</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT 6%</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT 12%</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT 21%</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Total VAT</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-6 py-8 text-center text-muted-foreground">
-                  No summary available.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr key={row.label} className="border-t border-border">
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.label}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.turnover)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat6)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat12)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat21)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.totalVat)}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function OrderDetailTable({
-  rows,
-  isLoading
-}: {
-  rows: Array<any>;
-  isLoading: boolean;
-}) {
-  const vatRates = Array.from(
-    new Set(rows.flatMap((row) => Object.keys(row.vatBuckets || {}).map((r) => Number(r))))
-  ).filter((r) => Number.isFinite(r)).sort((a, b) => a - b);
-  return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/40 text-muted-foreground border-b border-border">
-            <tr>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Order ID</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Order Number</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Customer</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Phone</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Date</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Payment Method</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Transaction ID</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Payment Date</th>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">Payment Status</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Tax</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Discount</th>
-              {vatRates.map((rate) => (
-                <th key={`vat-${rate}`} className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT {rate}%</th>
-              ))}
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Total VAT</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Total</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={13 + vatRates.length} className="px-6 py-8 text-center text-muted-foreground">
-                  {isLoading ? 'Loading orders...' : 'No orders found.'}
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr key={row.orderId} className="border-t border-border">
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.orderId}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.orderNumber || '-'}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.customer}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.phone}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.date}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.paymentMethod || '-'}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.transactionId || '-'}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.paymentDate || '-'}</td>
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.paymentStatus || '-'}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.tax || 0)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.discount || 0)}</td>
-                  {vatRates.map((rate) => (
-                    <td key={`${row.orderId}-vat-${rate}`} className="px-4 py-3 text-right text-foreground whitespace-nowrap">
-                      {formatCurrency(row.vatBuckets?.[rate] || 0)}
-                    </td>
-                  ))}
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat || 0)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.total || 0)}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
-function BookkeepingTable({
-  rows,
-  mode
-}: {
-  rows: Array<{ date?: string; month?: string; turnover: number; vat6: number; vat12: number; vat21: number }>;
-  mode: 'daily' | 'monthly';
-}) {
-  const label = mode === 'daily' ? 'Date' : 'Month';
-  return (
-    <div className="bg-card border border-border rounded-lg overflow-hidden">
-      <div className="overflow-x-auto">
-        <table className="w-full text-xs">
-          <thead className="bg-muted/40 text-muted-foreground border-b border-border">
-            <tr>
-              <th className="text-left px-4 py-3 font-medium whitespace-nowrap">{label}</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">Total Sales</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT 6%</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT 12%</th>
-              <th className="text-right px-4 py-3 font-medium whitespace-nowrap">VAT 21%</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-6 py-8 text-center text-muted-foreground">
-                  No bookkeeping data found.
-                </td>
-              </tr>
-            ) : (
-              rows.map((row) => (
-                <tr key={row.date || row.month} className="border-t border-border">
-                  <td className="px-4 py-3 text-foreground whitespace-nowrap">{row.date || row.month}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.turnover)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat6)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat12)}</td>
-                  <td className="px-4 py-3 text-right text-foreground whitespace-nowrap">{formatCurrency(row.vat21)}</td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
   );
 }

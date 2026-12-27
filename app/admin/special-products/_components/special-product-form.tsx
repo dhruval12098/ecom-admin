@@ -1,6 +1,5 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { Calendar } from '@/components/ui/calendar';
 import { Input } from '@/components/ui/input';
@@ -15,6 +14,8 @@ import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -161,21 +162,21 @@ export default function SpecialProductForm({
     }
     const fetchSubcategories = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/special-subcategories?categoryId=${formData.categoryId}`
         );
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSubcategories(result.data);
         }
-      } catch {
-        // ignore
+      } catch (error) {
+        showError('Could not load the subcategories', error);
       }
     };
     fetchSubcategories();
     const fetchLabels = async () => {
       try {
-        const response = await fetch(
+        const response = await apiFetch(
           `${API_BASE_URL}/api/special-category-labels?categoryId=${formData.categoryId}`
         );
         const result = await response.json();
@@ -184,8 +185,9 @@ export default function SpecialProductForm({
         } else {
           setLabels([]);
         }
-      } catch {
+      } catch (error) {
         setLabels([]);
+        showError('Could not load the labels', error);
       }
     };
     fetchLabels();
@@ -217,7 +219,7 @@ export default function SpecialProductForm({
       formDataUpload.append('file', file);
       formDataUpload.append('fileName', file.name);
       formDataUpload.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/special-products/upload-main`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-products/upload-main`, {
         method: 'POST',
         body: formDataUpload
       });
@@ -228,8 +230,8 @@ export default function SpecialProductForm({
       } else {
         throw new Error(result.error || 'Upload failed');
       }
-    } catch {
-      toast({ title: 'Error', description: 'Main image upload failed.', variant: 'destructive' });
+    } catch (error) {
+      showError('Main image upload failed', error);
     } finally {
       setIsUploading(false);
     }
@@ -284,7 +286,7 @@ export default function SpecialProductForm({
         mode === 'edit'
           ? `${API_BASE_URL}/api/special-products/${initialProduct?.id}`
           : `${API_BASE_URL}/api/special-products`;
-      const response = await fetch(url, {
+      const response = await apiFetch(url, {
         method: mode === 'edit' ? 'PUT' : 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -309,21 +311,18 @@ export default function SpecialProductForm({
 
   if (mode === 'edit' && !initialProduct) {
     return (
-      <AdminLayout>
-        <div className="text-sm text-muted-foreground">Special product not found.</div>
-      </AdminLayout>
+      <div className="text-sm text-muted-foreground">Special product not found.</div>
     );
   }
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-6xl">
+    <div className="space-y-6 max-w-6xl">
         <div className="flex items-center gap-4">
-          <Link href="/admin/special-products">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/special-products">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">
               {mode === 'edit' ? 'Edit Special Product' : 'Add Special Product'}
@@ -340,8 +339,8 @@ export default function SpecialProductForm({
               <div className="bg-card border border-border rounded-xl p-6 space-y-4">
                 <h2 className="text-lg font-semibold text-foreground">Basic Information</h2>
                 <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">Product Name</label>
-                  <Input
+                  <label htmlFor="product-name" className="block text-sm font-medium text-foreground mb-2">Product Name</label>
+                  <Input id="product-name"
                     type="text"
                     name="name"
                     value={formData.name}
@@ -351,8 +350,8 @@ export default function SpecialProductForm({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">Description</label>
-                  <Textarea
+                  <label htmlFor="description" className="block text-sm font-medium text-foreground mb-2">Description</label>
+                  <Textarea id="description"
                     name="description"
                     value={formData.description}
                     onChange={handleChange}
@@ -363,7 +362,7 @@ export default function SpecialProductForm({
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Special Category</label>
+                    <label htmlFor="special-category" className="block text-sm font-medium text-foreground mb-2">Special Category</label>
                     <Select
                       value={formData.categoryId}
                       onValueChange={(value) =>
@@ -374,7 +373,7 @@ export default function SpecialProductForm({
                         }))
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="special-category">
                         <SelectValue placeholder="Select a category" />
                       </SelectTrigger>
                       <SelectContent>
@@ -387,14 +386,14 @@ export default function SpecialProductForm({
                     </Select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Special Subcategory</label>
+                    <label htmlFor="special-subcategory" className="block text-sm font-medium text-foreground mb-2">Special Subcategory</label>
                     <Select
                       value={formData.subcategoryId || 'none'}
                       onValueChange={(value) =>
                         setFormData((prev) => ({ ...prev, subcategoryId: value === 'none' ? '' : value }))
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="special-subcategory">
                         <SelectValue placeholder="No subcategory" />
                       </SelectTrigger>
                       <SelectContent>
@@ -408,14 +407,14 @@ export default function SpecialProductForm({
                     </Select>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Label Tag</label>
+                    <label htmlFor="label-tag" className="block text-sm font-medium text-foreground mb-2">Label Tag</label>
                     <Select
                       value={(formData as any).labelId || 'none'}
                       onValueChange={(value) =>
                         setFormData((prev) => ({ ...prev, labelId: value === 'none' ? '' : value }))
                       }
                     >
-                      <SelectTrigger>
+                      <SelectTrigger id="label-tag">
                         <SelectValue placeholder="No label" />
                       </SelectTrigger>
                       <SelectContent>
@@ -434,8 +433,8 @@ export default function SpecialProductForm({
               <div className="bg-card border border-border rounded-xl p-6 space-y-4">
                 <h2 className="text-lg font-semibold text-foreground">Pricing</h2>
                 <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">Price (EUR)</label>
-                  <Input
+                  <label htmlFor="price-eur" className="block text-sm font-medium text-foreground mb-2">Price (EUR)</label>
+                  <Input id="price-eur"
                     type="number"
                     name="price"
                     value={formData.price}
@@ -445,8 +444,8 @@ export default function SpecialProductForm({
                   />
                 </div>
                 <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">Discount (%)</label>
-                  <Input
+                  <label htmlFor="discount" className="block text-sm font-medium text-foreground mb-2">Discount (%)</label>
+                  <Input id="discount"
                     type="number"
                     name="discountPercent"
                     value={(formData as any).discountPercent || ''}
@@ -474,6 +473,7 @@ export default function SpecialProductForm({
                     <div className="text-xs text-muted-foreground">Disable to show instantly without cutoff times.</div>
                   </div>
                   <Switch
+                    aria-label="Preorder only"
                     checked={formData.preorderOnly}
                     onCheckedChange={(checked) => setFormData((prev) => ({ ...prev, preorderOnly: checked }))}
                   />
@@ -571,8 +571,8 @@ export default function SpecialProductForm({
                       </p>
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">Pickup Time</label>
-                      <Input
+                      <label htmlFor="pickup-time" className="block text-sm font-medium text-foreground mb-2">Pickup Time</label>
+                      <Input id="pickup-time"
                         type="time"
                         name="pickupTime"
                         value={(formData as any).pickupTime}
@@ -580,11 +580,11 @@ export default function SpecialProductForm({
                       />
                     </div>
                     <div>
-                      <label className="block text-sm font-medium text-foreground mb-2">Order Deadline</label>
+                      <label htmlFor="order-deadline" className="block text-sm font-medium text-foreground mb-2">Order Deadline</label>
                       <p className="mb-2 text-xs text-muted-foreground">
                         This is the cutoff time customers must order before.
                       </p>
-                      <Input
+                      <Input id="order-deadline"
                         type="time"
                         name="cutoffTime"
                         value={formData.cutoffTime}
@@ -594,8 +594,8 @@ export default function SpecialProductForm({
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-foreground mb-2">Bulk Order Limit</label>
-                    <Input
+                    <label htmlFor="bulk-order-limit" className="block text-sm font-medium text-foreground mb-2">Bulk Order Limit</label>
+                    <Input id="bulk-order-limit"
                       type="number"
                       name="bulkOrderLimit"
                       value={formData.bulkOrderLimit}
@@ -609,12 +609,12 @@ export default function SpecialProductForm({
               <div className="bg-card border border-border rounded-xl p-6 space-y-4">
                 <h2 className="text-lg font-semibold text-foreground">Status</h2>
                 <div>
-                  <label className="block text-sm font-medium text-foreground mb-2">Product Status</label>
+                  <label htmlFor="product-status" className="block text-sm font-medium text-foreground mb-2">Product Status</label>
                   <Select
                     value={formData.status}
                     onValueChange={(value) => setFormData((prev) => ({ ...prev, status: value }))}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="product-status">
                       <SelectValue placeholder="Select status" />
                     </SelectTrigger>
                     <SelectContent>
@@ -644,7 +644,7 @@ export default function SpecialProductForm({
                   <p className="text-xs text-muted-foreground mt-1">Click to choose a file</p>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                     onChange={(e) => {
                       const f = e.target.files?.[0];
                       if (f) uploadMainImage(f);
@@ -668,12 +668,11 @@ export default function SpecialProductForm({
             <Button type="submit" disabled={isSaving}>
               {isSaving ? 'Saving...' : mode === 'edit' ? 'Save Changes' : 'Save Product'}
             </Button>
-            <Link href="/admin/special-products">
-              <Button variant="outline">Cancel</Button>
-            </Link>
+            <Button variant="outline" asChild>
+              <Link href="/admin/special-products">Cancel</Link>
+            </Button>
           </div>
         </form>
       </div>
-    </AdminLayout>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
 import { Button } from '@/components/ui/button';
 import { Plus, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
@@ -61,17 +61,13 @@ export default function CategoriesPage() {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
+        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setCategories(result.data);
         }
       } catch (error) {
-        toast({
-          title: 'Error',
-          description: 'Failed to load categories.',
-          variant: 'destructive',
-        });
+        showError('Failed to load categories', error);
       }
     };
 
@@ -114,7 +110,7 @@ export default function CategoriesPage() {
       formDataUpload.append('file', file);
       formDataUpload.append('fileName', file.name);
       formDataUpload.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/categories/upload`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/categories/upload`, {
         method: 'POST',
         body: formDataUpload,
       });
@@ -129,11 +125,7 @@ export default function CategoriesPage() {
         throw new Error(result.error || 'Upload failed');
       }
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Image upload failed.',
-        variant: 'destructive',
-      });
+      showError('Image upload failed', error);
     } finally {
       setIsUploading(false);
     }
@@ -154,7 +146,7 @@ export default function CategoriesPage() {
       : slugify(nextName);
     setIsSaving(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/categories/${category.id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/categories/${category.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -186,11 +178,7 @@ export default function CategoriesPage() {
         description: 'Category updated.',
       });
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to update category.',
-        variant: 'destructive',
-      });
+      showError('Failed to update category', error);
     } finally {
       setIsSaving(false);
     }
@@ -200,7 +188,7 @@ export default function CategoriesPage() {
     if (!deleteTarget || isDeleting) return;
     setIsDeleting(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/categories/${deleteTarget.id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/categories/${deleteTarget.id}`, {
         method: 'DELETE'
       });
       const result = await response.json().catch(() => ({}));
@@ -214,11 +202,7 @@ export default function CategoriesPage() {
       });
       setDeleteTarget(null);
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to delete category.',
-        variant: 'destructive',
-      });
+      showError('Failed to delete category', error);
     } finally {
       setIsDeleting(false);
     }
@@ -231,19 +215,19 @@ export default function CategoriesPage() {
   });
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
             <h1 className="text-3xl font-bold text-foreground">Categories</h1>
             <p className="text-muted-foreground mt-1">Manage product categories and subcategories</p>
           </div>
-          <Link href="/admin/categories/add">
-            <Button className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground">
+          <Button className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground" asChild>
+            <Link href="/admin/categories/add">
               <Plus className="w-4 h-4" />
               Add Category
-            </Button>
-          </Link>
+            </Link>
+          </Button>
         </div>
 
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -314,11 +298,11 @@ export default function CategoriesPage() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex justify-end gap-2">
-                          <Link href={`/admin/categories/${category.id}`}>
-                            <Button variant="outline" className="h-8 px-3 text-xs">
+                          <Button variant="outline" className="h-8 px-3 text-xs" asChild>
+                            <Link href={`/admin/categories/${category.id}`}>
                               View
-                            </Button>
-                          </Link>
+                            </Link>
+                          </Button>
                           <Button
                             variant="outline"
                             className="h-8 px-3 text-xs gap-1"
@@ -363,7 +347,7 @@ export default function CategoriesPage() {
           </DialogHeader>
           <div className="space-y-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Category Image</label>
+              <label htmlFor="category-image" className="block text-sm font-medium text-foreground mb-2">Category Image</label>
               <div className="mb-3 w-full h-32 rounded-lg bg-muted flex items-center justify-center overflow-hidden">
                 {editImageUrl ? (
                   <img
@@ -375,24 +359,24 @@ export default function CategoriesPage() {
                   <div className="text-xs text-muted-foreground">No image</div>
                 )}
               </div>
-              <input
+              <input id="category-image"
                 type="file"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                 onChange={handleEditImageUpload}
                 className="mt-1 text-sm"
                 disabled={isUploading}
               />
             </div>
-            <label className="block text-sm font-medium text-foreground">Category Name</label>
-            <input
+            <label htmlFor="category-name" className="block text-sm font-medium text-foreground">Category Name</label>
+            <input id="category-name"
               type="text"
               value={editName}
               onChange={(e) => setEditName(e.target.value)}
               className="w-full text-sm px-3 py-2 rounded-md border border-border bg-background text-foreground"
             />
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Slug (optional)</label>
-              <input
+              <label htmlFor="slug-optional" className="block text-sm font-medium text-foreground mb-2">Slug (optional)</label>
+              <input id="slug-optional"
                 type="text"
                 value={editSlug}
                 onChange={(e) => setEditSlug(e.target.value)}
@@ -404,8 +388,8 @@ export default function CategoriesPage() {
               </p>
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Status</label>
-              <select
+              <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
+              <select id="status"
                 value={editStatus}
                 onChange={(e) => setEditStatus(e.target.value === 'inactive' ? 'inactive' : 'active')}
                 className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
@@ -458,7 +442,8 @@ export default function CategoriesPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </AdminLayout>
+    </>
   );
 }
 
+import { apiFetch } from '@/lib/api-client';

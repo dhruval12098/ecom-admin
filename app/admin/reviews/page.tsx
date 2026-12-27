@@ -1,11 +1,13 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { showError } from '@/lib/show-error';
+import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Search, Trash2 } from 'lucide-react';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -26,7 +28,7 @@ export default function ReviewsPage() {
     try {
       setIsLoading(true);
       setError(null);
-      const response = await fetch(
+      const response = await apiFetch(
         `${API_BASE_URL}/api/product-reviews/admin?page=${pageNumber}&limit=${pageSize}&search=${encodeURIComponent(query)}`
       );
       const result = await response.json();
@@ -52,10 +54,22 @@ export default function ReviewsPage() {
     return () => clearTimeout(id);
   }, [search]);
 
+  const changeReview = async (path: string | number, init: RequestInit, done: string) => {
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/api/product-reviews/${path}`, init);
+      const result = await response.json();
+      if (!result.success) throw new Error(result.error);
+      toast({ title: done });
+      await fetchReviews(page, search);
+    } catch (err) {
+      showError('Review not changed', err);
+    }
+  };
+
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
   return (
-    <AdminLayout>
+    <>
       <div className="space-y-4">
         <div>
           <h1 className="text-2xl font-semibold text-foreground">Reviews</h1>
@@ -145,17 +159,16 @@ export default function ReviewsPage() {
                             setSelectedReview(review);
                             setViewOpen(true);
                             setProductName('');
-                            if (review?.product_id) {
-                              try {
-                                setViewLoading(true);
-                                const res = await fetch(`${API_BASE_URL}/api/products/${review.product_id}`);
-                                const json = await res.json();
-                                if (json?.success && json?.data) {
-                                  setProductName(json.data.name || '');
-                                }
-                              } finally {
-                                setViewLoading(false);
-                              }
+                            if (!review?.product_id) return;
+                            try {
+                              setViewLoading(true);
+                              const res = await apiFetch(`${API_BASE_URL}/api/products/${review.product_id}`);
+                              const json = await res.json();
+                              if (json?.success && json?.data) setProductName(json.data.name || '');
+                            } catch (err) {
+                              showError('Could not load the product', err);
+                            } finally {
+                              setViewLoading(false);
                             }
                           }}
                         >
@@ -164,25 +177,27 @@ export default function ReviewsPage() {
                         <Button
                           variant="outline"
                           size="sm"
-                          onClick={async () => {
-                            await fetch(`${API_BASE_URL}/api/product-reviews/${review.id}/publish`, {
-                              method: 'PATCH',
-                              headers: { 'Content-Type': 'application/json' },
-                              body: JSON.stringify({ is_published: !review.is_published })
-                            });
-                            fetchReviews(page, search);
-                          }}
+                          onClick={() =>
+                            changeReview(
+                              `${review.id}/publish`,
+                              {
+                                method: 'PATCH',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({ is_published: !review.is_published })
+                              },
+                              review.is_published ? 'Review hidden' : 'Review published'
+                            )
+                          }
                         >
                           {review.is_published ? 'Hide' : 'Publish'}
                         </Button>
                         <Button
+                          aria-label="Delete review"
                           variant="outline"
                           size="sm"
                           className="text-destructive hover:text-destructive/80"
-                          onClick={async () => {
-                            if (!window.confirm('Delete this review?')) return;
-                            await fetch(`${API_BASE_URL}/api/product-reviews/${review.id}`, { method: 'DELETE' });
-                            fetchReviews(page, search);
+                          onClick={() => {
+                            if (window.confirm('Delete this review?')) changeReview(review.id, { method: 'DELETE' }, 'Review deleted');
                           }}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -249,6 +264,6 @@ export default function ReviewsPage() {
           )}
         </DialogContent>
       </Dialog>
-    </AdminLayout>
+    </>
   );
 }

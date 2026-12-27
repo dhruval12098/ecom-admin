@@ -3,7 +3,6 @@
 
 import React from "react"
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
@@ -13,6 +12,8 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -126,13 +127,13 @@ export default function AddProductPage() {
   useEffect(() => {
     const fetchCategories = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
+        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setCategories(result.data);
         }
       } catch (error) {
-        // ignore to keep UI stable
+        showError('Could not load the categories', error);
       }
     };
     fetchCategories();
@@ -141,7 +142,7 @@ export default function AddProductPage() {
   useEffect(() => {
     const fetchSettings = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/settings`);
+        const response = await apiFetch(`${API_BASE_URL}/api/settings`);
         const result = await response.json();
         if (result.success && result.data) {
           const rate = result.data.tax_rate !== null && result.data.tax_rate !== undefined
@@ -150,7 +151,7 @@ export default function AddProductPage() {
           setTaxRate(rate);
           setCustomTaxRate(rate);
         }
-      } catch (error) {
+      } catch {
         // keep default tax rate if settings fail
       }
     };
@@ -243,7 +244,7 @@ export default function AddProductPage() {
       const price = Number(resolvedBasePrice);
       const discount = Number(formData.discount || 0);
       const resolvedTax = customTaxEnabled ? Number(customTaxRate || 0) : null;
-      const response = await fetch(`${API_BASE_URL}/api/products`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/products`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -271,7 +272,7 @@ export default function AddProductPage() {
       if (!result.success) throw new Error(result.error || 'Create failed');
       const productId = result.data.id;
       for (const url of imageGallery.filter(Boolean)) {
-        const imgRes = await fetch(`${API_BASE_URL}/api/products/${productId}/images`, {
+        const imgRes = await apiFetch(`${API_BASE_URL}/api/products/${productId}/images`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ imageUrl: url })
@@ -289,7 +290,7 @@ export default function AddProductPage() {
         for (let i = 0; i < sortedVariants.length; i += 1) {
           const v = sortedVariants[i];
           const variantPricing = getVariantPricingPayload(v.price, v.discount);
-          const varRes = await fetch(`${API_BASE_URL}/api/products/${productId}/variants`, {
+          const varRes = await apiFetch(`${API_BASE_URL}/api/products/${productId}/variants`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -313,7 +314,7 @@ export default function AddProductPage() {
         }
 
         if (resolvedMainVariantId !== null) {
-          const setMainRes = await fetch(`${API_BASE_URL}/api/products/${productId}`, {
+          const setMainRes = await apiFetch(`${API_BASE_URL}/api/products/${productId}`, {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -347,11 +348,7 @@ export default function AddProductPage() {
       });
       router.push('/admin/products');
     } catch (error) {
-      toast({
-        title: 'Error',
-        description: 'Failed to create product.',
-        variant: 'destructive',
-      });
+      showError('Failed to create product', error);
     } finally {
       setIsSaving(false);
     }
@@ -368,7 +365,7 @@ export default function AddProductPage() {
       formDataUpload.append('file', file);
       formDataUpload.append('fileName', file.name);
       formDataUpload.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/products/upload-main`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/products/upload-main`, {
         method: 'POST',
         body: formDataUpload,
       });
@@ -380,7 +377,7 @@ export default function AddProductPage() {
         throw new Error(result.error || 'Upload failed');
       }
     } catch (error) {
-      toast({ title: 'Error', description: 'Main image upload failed.', variant: 'destructive' });
+      showError('Main image upload failed', error);
     } finally {
       setIsUploading(false);
     }
@@ -398,7 +395,7 @@ export default function AddProductPage() {
       formDataUpload.append('file', file);
       formDataUpload.append('fileName', file.name);
       formDataUpload.append('contentType', file.type);
-      const response = await fetch(`${API_BASE_URL}/api/products/upload-gallery`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/products/upload-gallery`, {
         method: 'POST',
         body: formDataUpload,
       });
@@ -410,7 +407,7 @@ export default function AddProductPage() {
         throw new Error(result.error || 'Upload failed');
       }
     } catch (error) {
-      toast({ title: 'Error', description: 'Gallery image upload failed.', variant: 'destructive' });
+      showError('Gallery image upload failed', error);
     } finally {
       setIsUploading(false);
       setUploadingSlot(null);
@@ -430,15 +427,14 @@ export default function AddProductPage() {
   const newVariantDiscountedPrice = calculateDiscountedPrice(newVariant.price, newVariant.discount);
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-6xl">
+    <div className="space-y-6 max-w-6xl">
         {/* Header */}
         <div className="flex items-center gap-4">
-          <Link href="/admin/products">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/products">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Add New Product</h1>
             <p className="text-muted-foreground text-sm mt-1">Create a new food item for your menu</p>
@@ -469,7 +465,8 @@ export default function AddProductPage() {
               </p>
               <input
                 type="file"
-                accept="image/*"
+                aria-label="Main image"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   if (f) uploadMainImage(f);
@@ -518,7 +515,7 @@ export default function AddProductPage() {
                     {uploadingSlot === index ? 'Uploading...' : url ? 'Edit Image' : 'Choose File'}
                     <input
                       type="file"
-                      accept="image/*"
+                      accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                       onChange={(e) => {
                         const f = e.target.files?.[0];
                         if (f) uploadGalleryImage(f, index);
@@ -536,7 +533,7 @@ export default function AddProductPage() {
                   confirmVariant="destructive"
                   onConfirm={() => removeImage(index)}
                   trigger={
-                    <Button type="button" variant="outline" className="gap-2 bg-transparent">
+                    <Button aria-label="Remove image" type="button" variant="outline" className="gap-2 bg-transparent">
                       <X className="w-4 h-4" />
                     </Button>
                   }
@@ -550,8 +547,8 @@ export default function AddProductPage() {
             <h2 className="text-lg font-semibold text-foreground">Basic Information</h2>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Product Name</label>
-              <input
+              <label htmlFor="product-name" className="block text-sm font-medium text-foreground mb-2">Product Name</label>
+              <input id="product-name"
                 type="text"
                 name="name"
                 value={formData.name}
@@ -563,8 +560,8 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Description</label>
-              <textarea
+              <label htmlFor="description" className="block text-sm font-medium text-foreground mb-2">Description</label>
+              <textarea id="description"
                 name="description"
                 value={formData.description}
                 onChange={handleChange}
@@ -575,8 +572,8 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Category</label>
-              <select
+              <label htmlFor="category" className="block text-sm font-medium text-foreground mb-2">Category</label>
+              <select id="category"
                 name="category"
                 value={formData.category}
                 onChange={handleChange}
@@ -591,8 +588,8 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Subcategory</label>
-              <select
+              <label htmlFor="subcategory" className="block text-sm font-medium text-foreground mb-2">Subcategory</label>
+              <select id="subcategory"
                 name="subcategory"
                 value={formData.subcategory}
                 onChange={handleChange}
@@ -619,8 +616,8 @@ export default function AddProductPage() {
 
             <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Base Price (€)</label>
-              <input
+              <label htmlFor="base-price" className="block text-sm font-medium text-foreground mb-2">Base Price (€)</label>
+              <input id="base-price"
                 type="number"
                 name="basePrice"
                 value={formData.basePrice}
@@ -633,8 +630,8 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">SKU</label>
-              <input
+              <label htmlFor="sku" className="block text-sm font-medium text-foreground mb-2">SKU</label>
+              <input id="sku"
                 type="text"
                 name="sku"
                 value={formData.sku}
@@ -646,8 +643,8 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Discount (%)</label>
-              <input
+              <label htmlFor="discount" className="block text-sm font-medium text-foreground mb-2">Discount (%)</label>
+              <input id="discount"
                 type="number"
                 name="discount"
                 value={formData.discount}
@@ -670,8 +667,8 @@ export default function AddProductPage() {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-foreground mb-2">Stock Quantity</label>
-                <input
+                <label htmlFor="stock-quantity" className="block text-sm font-medium text-foreground mb-2">Stock Quantity</label>
+                <input id="stock-quantity"
                   type="number"
                   name="stock"
                   value={formData.stock}
@@ -685,8 +682,8 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Product Status</label>
-              <select
+              <label htmlFor="product-status" className="block text-sm font-medium text-foreground mb-2">Product Status</label>
+              <select id="product-status"
                 name="status"
                 value={formData.status}
                 onChange={handleChange}
@@ -709,7 +706,7 @@ export default function AddProductPage() {
                     If off, global shipping rules from the Shipping page apply.
                   </div>
                 </div>
-                <Switch
+                <Switch aria-label="Free shipping for this product"
                   checked={formData.shippingType === 'free'}
                   onCheckedChange={(checked) =>
                     setFormData((prev) => ({ ...prev, shippingType: checked ? 'free' : 'standard' }))
@@ -719,7 +716,7 @@ export default function AddProductPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">VAT / Tax</label>
+              <label htmlFor="vat-tax" className="block text-sm font-medium text-foreground mb-2">VAT / Tax</label>
               <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-background px-4 py-3">
                 <div className="flex-1">
                   <div className="text-sm font-medium text-foreground">Custom VAT for this product</div>
@@ -730,7 +727,7 @@ export default function AddProductPage() {
                   </div>
                 </div>
                 <div className="flex items-center gap-3">
-                  <input
+                  <input id="vat-tax"
                     type="number"
                     value={customTaxEnabled ? customTaxRate : taxRate}
                     onChange={(e) => setCustomTaxRate(e.target.value)}
@@ -741,7 +738,7 @@ export default function AddProductPage() {
                     disabled={!customTaxEnabled}
                     className="w-24 px-3 py-2 rounded-md bg-muted/60 border border-border text-foreground placeholder:text-muted-foreground focus:outline-none text-right"
                   />
-                  <Switch checked={customTaxEnabled} onCheckedChange={setCustomTaxEnabled} />
+                  <Switch aria-label="Custom VAT for this product" checked={customTaxEnabled} onCheckedChange={setCustomTaxEnabled} />
                 </div>
               </div>
             </div>
@@ -769,8 +766,8 @@ export default function AddProductPage() {
               <div className="space-y-3 bg-muted/30 p-4 rounded-lg">
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Variant Name</label>
-                    <input
+                    <label htmlFor="variant-name" className="block text-xs font-medium text-foreground mb-1">Variant Name</label>
+                    <input id="variant-name"
                       type="text"
                       value={newVariant.name}
                       onChange={(e) => setNewVariant({ ...newVariant, name: e.target.value })}
@@ -779,12 +776,12 @@ export default function AddProductPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Type</label>
+                    <label htmlFor="type" className="block text-xs font-medium text-foreground mb-1">Type</label>
                     <Select
                       value={newVariant.type}
                       onValueChange={(value) => setNewVariant({ ...newVariant, type: value })}
                     >
-                      <SelectTrigger className="w-full">
+                      <SelectTrigger id="type" className="w-full">
                         <SelectValue placeholder="Type" />
                       </SelectTrigger>
                       <SelectContent>
@@ -798,8 +795,8 @@ export default function AddProductPage() {
 
                 <div className="grid grid-cols-4 gap-3">
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Price (€)</label>
-                    <input
+                    <label htmlFor="price" className="block text-xs font-medium text-foreground mb-1">Price (€)</label>
+                    <input id="price"
                       type="number"
                       value={newVariant.price}
                       onChange={(e) => setNewVariant({ ...newVariant, price: e.target.value })}
@@ -808,8 +805,8 @@ export default function AddProductPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Discount (%)</label>
-                    <input
+                    <label htmlFor="discount-2" className="block text-xs font-medium text-foreground mb-1">Discount (%)</label>
+                    <input id="discount-2"
                       type="number"
                       value={newVariant.discount}
                       onChange={(e) => setNewVariant({ ...newVariant, discount: e.target.value })}
@@ -819,8 +816,8 @@ export default function AddProductPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">Stock</label>
-                    <input
+                    <label htmlFor="stock" className="block text-xs font-medium text-foreground mb-1">Stock</label>
+                    <input id="stock"
                       type="number"
                       value={newVariant.stock}
                       onChange={(e) => setNewVariant({ ...newVariant, stock: e.target.value })}
@@ -829,8 +826,8 @@ export default function AddProductPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-1">SKU</label>
-                    <input
+                    <label htmlFor="sku-2" className="block text-xs font-medium text-foreground mb-1">SKU</label>
+                    <input id="sku-2"
                       type="text"
                       value={newVariant.sku}
                       onChange={(e) => setNewVariant({ ...newVariant, sku: e.target.value })}
@@ -896,7 +893,7 @@ export default function AddProductPage() {
                               />
                             </td>
                             <td className="px-4 py-3 text-right">
-                              <button
+                              <button aria-label="Remove variant"
                                 type="button"
                                 onClick={() => removeVariant(variant.id)}
                                 className="text-destructive hover:text-destructive/80"
@@ -919,13 +916,12 @@ export default function AddProductPage() {
             <Button type="submit" disabled={isSaving}>
               {isSaving ? 'Saving...' : 'Save Product'}
             </Button>
-            <Link href="/admin/products">
-              <Button variant="outline">Cancel</Button>
-            </Link>
+            <Button variant="outline" asChild>
+              <Link href="/admin/products">Cancel</Link>
+            </Button>
           </div>
         </form>
       </div>
-    </AdminLayout>
   );
 }
 

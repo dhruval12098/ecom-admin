@@ -1,6 +1,5 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, Search } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -8,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Suspense } from 'react';
 import Loading from './loading';
 import Link from 'next/link';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -21,29 +21,14 @@ export default function InventoryPage() {
   const LOW_STOCK_DEFAULT = 10;
 
   const [inventory, setInventory] = useState<any[]>([]);
-  const [editingItem, setEditingItem] = useState<any | null>(null);
 
   const fetchInventory = useCallback(async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/api/products`);
+      const response = await apiFetch(`${API_BASE_URL}/api/products/stock`);
       const result = await response.json();
-      if (!result.success || !Array.isArray(result.data)) return;
+      if (!result.success || !Array.isArray(result.data)) throw new Error(result.error);
 
-      const products = result.data;
-      const withVariants = await Promise.all(
-        products.map(async (p: any) => {
-          try {
-            const varRes = await fetch(`${API_BASE_URL}/api/products/${p.id}/variants`);
-            const varJson = await varRes.json();
-            const variants = Array.isArray(varJson.data) ? varJson.data : [];
-            return { ...p, variants };
-          } catch (e) {
-            return { ...p, variants: [] };
-          }
-        })
-      );
-
-      const normalized = withVariants.map((p: any) => {
+      const normalized = result.data.map((p: any) => {
         const variants = Array.isArray(p.variants) ? p.variants : [];
         const hasVariants = variants.length > 0;
         const baseStock = Number(p.stock_quantity || 0);
@@ -71,18 +56,16 @@ export default function InventoryPage() {
           price: basePrice,
           stock: totalStock,
           totalValue,
-          reserved: 0,
-          available: totalStock,
+          reserved: Number(p.reserved || 0),
           minLevel,
           status,
-          autoRestock: false,
           variants
         };
       });
 
       setInventory(normalized);
     } catch (error) {
-      // keep UI stable on failure
+      showError('Could not load the stock', error);
     }
   }, []);
 
@@ -94,10 +77,6 @@ export default function InventoryPage() {
       clearInterval(intervalId);
     };
   }, [fetchInventory]);
-
-  const startEdit = (item: any) => {
-    setEditingItem(item);
-  };
 
   const notifications = useMemo(() => {
     const items = inventory
@@ -131,8 +110,7 @@ export default function InventoryPage() {
   const pagedInventory = filteredInventory.slice(startIndex, startIndex + pageSize);
 
   return (
-    <AdminLayout>
-      <Suspense fallback={<Loading />}>
+    <Suspense fallback={<Loading />}>
         <div className="space-y-6 text-[13px]">
           {/* Header */}
           <div>
@@ -143,6 +121,7 @@ export default function InventoryPage() {
           {/* View Mode Tabs */}
           <div className="flex gap-2 border-b border-border">
             <button
+              aria-pressed={viewMode === 'overview'}
               onClick={() => setViewMode('overview')}
               className={`px-4 py-2 font-medium text-sm border-b-2 transition ${
                 viewMode === 'overview'
@@ -153,6 +132,7 @@ export default function InventoryPage() {
               Overview
             </button>
             <button
+              aria-pressed={viewMode === 'reserved'}
               onClick={() => setViewMode('reserved')}
               className={`px-4 py-2 font-medium text-sm border-b-2 transition ${
                 viewMode === 'reserved'
@@ -163,6 +143,7 @@ export default function InventoryPage() {
               Reserved Stock
             </button>
             <button
+              aria-pressed={viewMode === 'notifications'}
               onClick={() => setViewMode('notifications')}
               className={`px-4 py-2 font-medium text-sm border-b-2 transition ${
                 viewMode === 'notifications'
@@ -176,7 +157,7 @@ export default function InventoryPage() {
 
           {/* Low Stock Alert */}
           <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-900 rounded-lg p-4 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-yellow-600 dark:text-yellow-500 mt-0.5 flex-shrink-0" />
+            <AlertCircle className="w-5 h-5 text-yellow-700 dark:text-yellow-500 mt-0.5 flex-shrink-0" />
             <div>
               <p className="font-semibold text-yellow-900 dark:text-yellow-100">Low Stock Alert</p>
               <p className="text-sm text-yellow-800 dark:text-yellow-200">
@@ -209,7 +190,6 @@ export default function InventoryPage() {
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Min Level</th>
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Status</th>
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Inventory Value</th>
-                      <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Auto-Restock</th>
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Action</th>
                     </tr>
                   </thead>
@@ -241,11 +221,6 @@ export default function InventoryPage() {
                         </td>
                         <td className="px-4 py-2 text-[13px] font-semibold text-foreground">
                           € {Math.round(item.totalValue ?? item.price * item.stock)}
-                        </td>
-                        <td className="px-4 py-2 text-[13px]">
-                          <Badge className={item.autoRestock ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400' : 'bg-gray-50 text-gray-700 dark:bg-gray-900/20 dark:text-gray-400'}>
-                            {item.autoRestock ? 'Enabled' : 'Disabled'}
-                          </Badge>
                         </td>
                         <td className="px-4 py-2 text-[13px]">
                           <div className="flex items-center gap-2">
@@ -282,16 +257,16 @@ export default function InventoryPage() {
                   </thead>
                   <tbody>
                     {pagedInventory.map((item) => {
-                      const reservePercent = item.stock > 0 ? Math.round((item.reserved / item.stock) * 100) : 0;
+                      const reservePercent = item.reserved > 0 ? Math.round((item.reserved / (item.stock + item.reserved)) * 100) : 0;
                       return (
                         <tr key={item.id} className="border-b border-border hover:bg-muted/30 transition">
                           <td className="px-4 py-2 text-[13px] font-medium text-foreground">{item.product}</td>
-                          <td className="px-4 py-2 text-[13px] font-semibold text-foreground">{item.stock} units</td>
-                          <td className="px-4 py-2 text-[13px] text-orange-600 dark:text-orange-400 font-semibold">{item.reserved} units</td>
-                          <td className="px-4 py-2 text-[13px] text-green-600 dark:text-green-400 font-semibold">{item.available} units</td>
+                          <td className="px-4 py-2 text-[13px] font-semibold text-foreground">{item.stock + item.reserved} units</td>
+                          <td className="px-4 py-2 text-[13px] text-orange-700 dark:text-orange-400 font-semibold">{item.reserved} units</td>
+                          <td className="px-4 py-2 text-[13px] text-green-700 dark:text-green-400 font-semibold">{item.stock} units</td>
                           <td className="px-4 py-2 text-[13px] font-medium text-foreground">{reservePercent}%</td>
                           <td className="px-4 py-2 text-[13px]">
-                            <Button variant="outline" size="sm">Release</Button>
+                            <Button variant="outline" size="sm" asChild><Link href="/admin/orders">Orders</Link></Button>
                           </td>
                         </tr>
                       );
@@ -354,7 +329,6 @@ export default function InventoryPage() {
           )}
         </div>
       </Suspense>
-    </AdminLayout>
   );
 }
-
+import { showError } from '@/lib/show-error';

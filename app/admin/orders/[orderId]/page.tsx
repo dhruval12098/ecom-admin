@@ -1,6 +1,6 @@
-﻿'use client';
+'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { orderDetails, receiptHtml } from '@/lib/print-receipt';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Check, Download, RotateCcw, Loader2 } from 'lucide-react';
 import Link from 'next/link';
@@ -26,140 +26,26 @@ export default function OrderDetailsPage() {
   const [isSavingStatus, setIsSavingStatus] = useState(false);
   const printDeliveryAddress = () => {
     if (!order) return;
-    const items = Array.isArray(order.items) ? order.items : [];
     const payment = splitPaymentMethod(
-      order?.payments?.[0]?.method || order?.payment_method || order?.paymentMethod,
-      order?.payments?.[0]?.payment_brand,
-      order?.payments?.[0]?.payment_method_type
+      order.payments?.[0]?.method || order.payment_method || order.paymentMethod,
+      order.payments?.[0]?.payment_brand,
+      order.payments?.[0]?.payment_method_type
     );
-    const paymentLine = payment.detail !== '-' ? `${payment.gateway} • ${payment.detail}` : payment.gateway;
-    const orderNumber = order?.order_number || order?.order_code || order?.id || orderId;
-    const placedAt = order?.created_at ? new Date(order.created_at).toLocaleString() : '';
-    const addressLines = [
-      `${order?.address_street || ''} ${order?.address_house || ''}`.trim(),
-      order?.address_apartment ? order.address_apartment : '',
-      `${order?.address_city || ''} ${order?.address_postal_code ? `- ${order.address_postal_code}` : ''}`.trim(),
-      order?.address_country || ''
-    ].filter(Boolean);
     const win = window.open('', 'printWindow', 'width=800,height=600');
-    if (!win) return;
-    win.document.write(`
-      <html>
-        <head>
-          <title>Order Receipt</title>
-          <style>
-            * { box-sizing: border-box; }
-            body { font-family: "Inter", Arial, sans-serif; padding: 32px; color: #111827; }
-            .header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 24px; }
-            .title { font-size: 20px; font-weight: 700; }
-            .muted { color: #6b7280; font-size: 12px; }
-            .section { border: 1px solid #e5e7eb; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
-            .section h3 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: #6b7280; }
-            .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-            .line { font-size: 14px; margin: 0 0 6px; }
-            table { width: 100%; border-collapse: collapse; font-size: 13px; }
-            th, td { padding: 10px 6px; border-bottom: 1px solid #e5e7eb; }
-            th { text-align: left; color: #6b7280; font-weight: 600; text-transform: uppercase; font-size: 11px; letter-spacing: 0.08em; }
-            td { vertical-align: top; }
-            .right { text-align: right; }
-            .total-row td { font-weight: 700; }
-            .badge { display: inline-block; padding: 2px 8px; border-radius: 999px; background: #eef2ff; color: #4338ca; font-size: 11px; font-weight: 600; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <div>
-              <div class="title">Order Receipt</div>
-              <div class="muted">Order ${orderNumber}</div>
-              <div class="muted">${placedAt}</div>
-            </div>
-            <div class="badge">${normalizeStatus(order?.status || '')}</div>
-          </div>
-
-          <div class="section">
-            <h3>Customer & Delivery</h3>
-            <div class="grid">
-              <div>
-                <p class="line"><strong>Name:</strong> ${order?.customer_name || '-'}</p>
-                <p class="line"><strong>Phone:</strong> ${order?.customer_phone || '-'}</p>
-                <p class="line"><strong>Email:</strong> ${order?.customer_email || '-'}</p>
-              </div>
-              <div>
-                <p class="line"><strong>Address:</strong></p>
-                ${addressLines.map((line) => `<p class="line">${line}</p>`).join('')}
-              </div>
-            </div>
-          </div>
-
-          <div class="section">
-            <h3>Order Items</h3>
-            <table>
-              <thead>
-                <tr>
-                  <th>Product</th>
-                  <th class="right">Qty</th>
-                  <th class="right">Unit</th>
-                  <th class="right">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${items.map((item: any) => `
-                  <tr>
-                    <td>
-                      <div>${item.product_name || '-'}</div>
-                      ${item.variant_name ? `<div class="muted">${item.variant_name}</div>` : ''}
-                    </td>
-                    <td class="right">${item.quantity || 0}</td>
-                    <td class="right">${formatCurrency(item.unit_price || 0)}</td>
-                    <td class="right">${formatCurrency(item.total_price || 0)}</td>
-                  </tr>
-                `).join('')}
-              </tbody>
-            </table>
-          </div>
-
-          <div class="section">
-            <h3>Payment Summary</h3>
-            <table>
-              <tbody>
-                <tr>
-                  <td>Subtotal</td>
-                  <td class="right">${formatCurrency(order?.subtotal || 0)}</td>
-                </tr>
-                <tr>
-                  <td>Tax</td>
-                  <td class="right">${formatCurrency(order?.tax_amount || 0)}</td>
-                </tr>
-                <tr>
-                  <td>Delivery</td>
-                  <td class="right">${formatCurrency(order?.shipping_fee || 0)}</td>
-                </tr>
-                <tr>
-                  <td>Discount</td>
-                  <td class="right">-${formatCurrency(Number(order?.discount_amount || order?.discountAmount || 0))}</td>
-                </tr>
-                <tr class="total-row">
-                  <td>Total</td>
-                  <td class="right">${formatCurrency(order?.total_amount || 0)}</td>
-                </tr>
-                <tr>
-                  <td>Payment Method</td>
-                  <td class="right">${paymentLine}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-          <script>
-            window.onload = function() { window.print(); window.close(); };
-          </script>
-        </body>
-      </html>
-    `);
+    if (!win) {
+      toast({ title: 'Receipt not opened', description: 'Allow pop-ups for this site and try again.', variant: 'destructive' });
+      return;
+    }
+    win.document.write(receiptHtml(order, {
+      status: normalizeStatus(order.status || ''),
+      paymentLine: payment.detail !== '-' ? `${payment.gateway} • ${payment.detail}` : payment.gateway
+    }));
     win.document.close();
   };
   const [isDownloadingInvoice, setIsDownloadingInvoice] = useState(false);
   const [isSyncingPayment, setIsSyncingPayment] = useState(false);
   const [isRefunding, setIsRefunding] = useState(false);
+  const isOwner = useIsOwner();
   const [isMarkingCodPaid, setIsMarkingCodPaid] = useState(false);
   const [downloadSeconds, setDownloadSeconds] = useState(0);
   const { toast } = useToast();
@@ -214,7 +100,7 @@ export default function OrderDetailsPage() {
       setIsLoading(true);
       setError(null);
       if (!orderId) return;
-      const response = await fetch(`${API_BASE_URL}/api/orders/${orderId}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/orders/${orderId}`, {
         headers: { 'ngrok-skip-browser-warning': 'true' }
       });
       const result = await response.json();
@@ -238,12 +124,12 @@ export default function OrderDetailsPage() {
     if (!orderId) return;
     try {
       setIsSyncingPayment(true);
-      await fetch(`${API_BASE_URL}/api/worldline/checkout-status?orderId=${encodeURIComponent(orderId)}`, {
-        headers: { 'ngrok-skip-browser-warning': 'true' }
-      });
+      const response = await apiFetch(`${API_BASE_URL}/api/worldline/checkout-status?orderId=${encodeURIComponent(orderId)}`);
+      const result = await response.json();
+      if (!response.ok || !result.success) throw new Error(result.error);
       await fetchOrder();
-    } catch {
-      // keep UI stable if sync fails
+    } catch (error) {
+      showError('Payment status not updated', error);
     } finally {
       setIsSyncingPayment(false);
     }
@@ -251,14 +137,14 @@ export default function OrderDetailsPage() {
 
   const handleDownloadInvoice = async () => {
     if (!orderId) return;
+    const startedAt = Date.now();
+    const intervalId = window.setInterval(() => {
+      setDownloadSeconds(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
     try {
       setIsDownloadingInvoice(true);
       setDownloadSeconds(0);
-      const startedAt = Date.now();
-      const intervalId = window.setInterval(() => {
-        setDownloadSeconds(Math.floor((Date.now() - startedAt) / 1000));
-      }, 1000);
-      const response = await fetch(`${API_BASE_URL}/api/orders/${orderId}/invoice`);
+      const response = await apiFetch(`${API_BASE_URL}/api/orders/${orderId}/invoice`);
       if (!response.ok) {
         throw new Error('Failed to download invoice');
       }
@@ -276,10 +162,10 @@ export default function OrderDetailsPage() {
       link.click();
       link.remove();
       window.URL.revokeObjectURL(url);
-      window.clearInterval(intervalId);
     } catch (err) {
-      // keep UI stable if download fails
+      showError('Invoice not downloaded', err);
     } finally {
+      window.clearInterval(intervalId);
       setDownloadSeconds(0);
       setIsDownloadingInvoice(false);
     }
@@ -289,7 +175,7 @@ export default function OrderDetailsPage() {
     if (!orderId) return;
     try {
       setIsRefunding(true);
-      const response = await fetch(`${API_BASE_URL}/api/worldline/refund`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/worldline/refund`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -299,17 +185,19 @@ export default function OrderDetailsPage() {
       });
       const result = await response.json().catch(() => null);
       if (!response.ok || !result?.success) {
-        throw new Error(result?.message || 'Refund failed');
+        throw new Error(result?.error || result?.message || 'Please try again.');
       }
       toast({
-        title: 'Refund successful',
-        description: 'The refund was processed and the order was cancelled.',
+        title: result?.data?.status === 'refunded' ? 'Refund successful' : 'Refund requested',
+        description: result?.data?.status === 'refunded'
+          ? 'The refund was processed and the order was cancelled.'
+          : 'The order was cancelled. The bank is processing the refund; press Sync Payment later to see the result.',
       });
       await fetchOrder();
-    } catch {
+    } catch (e) {
       toast({
         title: 'Refund failed',
-        description: 'Unable to process the refund. Please try again.',
+        description: e instanceof Error ? e.message : 'Unable to process the refund. Please try again.',
         variant: 'destructive',
       });
     } finally {
@@ -321,7 +209,7 @@ export default function OrderDetailsPage() {
     if (!orderId) return;
     try {
       setIsMarkingCodPaid(true);
-      const response = await fetch(`${API_BASE_URL}/api/payments/${orderId}/mark-paid-cod`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/payments/${orderId}/mark-paid-cod`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -363,15 +251,14 @@ export default function OrderDetailsPage() {
 
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-6xl">
+    <div className="space-y-6 max-w-6xl">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-start gap-4">
-            <Link href="/admin/orders">
-              <Button variant="outline" size="icon" aria-label="Back to orders">
+            <Button variant="outline" size="icon" aria-label="Back to orders" asChild>
+              <Link href="/admin/orders">
                 <ArrowLeft className="w-4 h-4" />
-              </Button>
-            </Link>
+              </Link>
+            </Button>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-2xl font-semibold text-foreground">
@@ -406,21 +293,23 @@ export default function OrderDetailsPage() {
                   )}
                 />
               )}
-              <ConfirmDialog
-                title="Refund this payment?"
-                description="This will issue a full refund in Worldline and mark the order as cancelled. This action cannot be undone."
-                confirmText={isRefunding ? 'Refunding...' : 'Yes, refund'}
-                cancelText="Cancel"
-                confirmVariant="destructive"
-                disabled={isRefunding}
-                onConfirm={handleRefund}
-                trigger={(
-                  <Button variant="outline" className="gap-2" disabled={isRefunding}>
-                    {isRefunding ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
-                    {isRefunding ? 'Refunding...' : 'Refund'}
-                  </Button>
-                )}
-              />
+              {isOwner && (
+                <ConfirmDialog
+                  title="Refund this payment?"
+                  description="This will issue a full refund in Worldline and mark the order as cancelled. This action cannot be undone."
+                  confirmText={isRefunding ? 'Refunding...' : 'Yes, refund'}
+                  cancelText="Cancel"
+                  confirmVariant="destructive"
+                  disabled={isRefunding}
+                  onConfirm={handleRefund}
+                  trigger={(
+                    <Button variant="outline" className="gap-2" disabled={isRefunding}>
+                      {isRefunding ? <Loader2 className="w-4 h-4 animate-spin" /> : <RotateCcw className="w-4 h-4" />}
+                      {isRefunding ? 'Refunding...' : 'Refund'}
+                    </Button>
+                  )}
+                />
+              )}
               <Button className="gap-2" onClick={handleDownloadInvoice} disabled={isDownloadingInvoice}>
                 <Download className="w-4 h-4" />
                 {isDownloadingInvoice
@@ -446,7 +335,7 @@ export default function OrderDetailsPage() {
               const rawPaymentStatus = order?.payments?.[0]?.status || 'Pending';
               const normalizedPaymentStatus = normalizeStatus(rawPaymentStatus);
               const statusValue = String(rawPaymentStatus || '').toLowerCase();
-              const isRefundPending = statusValue === 'refund_pending' || statusValue === 'refund pending';
+              const isRefundPending = ['refund_started', 'refund_pending'].includes(statusValue) || statusValue === 'refund pending';
               const parts = splitPaymentMethod(
                 order?.payments?.[0]?.method || order?.payment_method || order?.paymentMethod,
                 order?.payments?.[0]?.payment_brand,
@@ -464,7 +353,7 @@ export default function OrderDetailsPage() {
               {normalizedPaymentStatus}
             </p>
                   {(isRefunding || isRefundPending) && (
-                    <div className="mt-2 flex items-center gap-2 text-xs text-amber-600">
+                    <div className="mt-2 flex items-center gap-2 text-xs text-amber-700">
                       <Loader2 className="w-3 h-3 animate-spin" />
                       Refund processing...
                     </div>
@@ -559,12 +448,12 @@ export default function OrderDetailsPage() {
                 </div>
 
               <div className="mt-6 pt-6 border-t border-border">
-                <label className="block text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
+                <label htmlFor="update-status" className="block text-xs font-medium uppercase tracking-wide text-muted-foreground mb-2">
                   Update Status
                 </label>
                   <div className="flex flex-col sm:flex-row gap-3">
                     <Select value={canonicalStatus(pendingStatus)} onValueChange={setPendingStatus}>
-                    <SelectTrigger className="w-full bg-background text-foreground">
+                    <SelectTrigger id="update-status" className="w-full bg-background text-foreground">
                         <SelectValue placeholder="Select status" />
                       </SelectTrigger>
                       <SelectContent>
@@ -584,7 +473,7 @@ export default function OrderDetailsPage() {
                         if (!orderId || pendingStatus === currentStatus) return;
                         setIsSavingStatus(true);
                         try {
-                          const response = await fetch(`${API_BASE_URL}/api/orders/${orderId}/status`, {
+                          const response = await apiFetch(`${API_BASE_URL}/api/orders/${orderId}/status`, {
                             method: 'POST',
                             headers: { 'Content-Type': 'application/json' },
                             body: JSON.stringify({ status: pendingStatus })
@@ -772,6 +661,12 @@ export default function OrderDetailsPage() {
                   {order?.address_city} - {order?.address_postal_code}<br />
                   {order?.address_country}
                 </div>
+                {orderDetails(order).map(([name, text]) => (
+                  <div key={name} className="mt-2">
+                    <div className="text-xs text-muted-foreground mb-1">{name}</div>
+                    <div className="text-sm text-foreground whitespace-pre-wrap break-words">{text}</div>
+                  </div>
+                ))}
               </div>
             </div>
 
@@ -794,6 +689,8 @@ export default function OrderDetailsPage() {
           </div>
         </div>
       </div>
-    </AdminLayout>
   );
 }
+import { apiFetch } from '@/lib/api-client';
+import { useIsOwner } from '@/lib/admin-role';
+import { showError } from '@/lib/show-error';

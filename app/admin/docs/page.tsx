@@ -1,12 +1,12 @@
 'use client';
 
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { FileText, Edit } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -37,7 +37,7 @@ export default function DocsAdminPage() {
   useEffect(() => {
     const fetchDocs = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/docs`);
+        const response = await apiFetch(`${API_BASE_URL}/api/docs`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setDocs(result.data);
@@ -58,8 +58,7 @@ export default function DocsAdminPage() {
   }, [toast]);
 
   return (
-    <AdminLayout>
-      <div className="space-y-6">
+    <div className="space-y-6">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Docs</h1>
           <p className="text-muted-foreground mt-1">
@@ -79,10 +78,10 @@ export default function DocsAdminPage() {
                   </div>
                   <div className="flex-1">
                     <h3 className="text-base font-semibold text-slate-900">{doc.title}</h3>
-                    <p className="text-slate-500 text-sm mt-1">
+                    <p className="text-muted-foreground text-sm mt-1">
                       Last updated: {formatDate(doc.updated_at)}
                     </p>
-                    <p className="text-xs text-slate-400 mt-2">/{doc.slug}</p>
+                    <p className="text-xs text-muted-foreground mt-2">/{doc.slug}</p>
                   </div>
                 </div>
                 <div className="mt-4">
@@ -104,6 +103,5 @@ export default function DocsAdminPage() {
           </div>
         )}
       </div>
-    </AdminLayout>
   );
 }

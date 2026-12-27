@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { AdminLayout } from '@/components/admin/admin-layout';
+import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -24,6 +24,8 @@ import {
 import { ArrowLeft, Check, ChevronsUpDown, Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -57,13 +59,13 @@ export default function AddPricingPage() {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/products`);
+        const response = await apiFetch(`${API_BASE_URL}/api/products`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setProducts(result.data);
         }
       } catch (error) {
-        // keep UI stable on failure
+        showError('Could not load the products', error);
       }
     };
     fetchProducts();
@@ -72,13 +74,13 @@ export default function AddPricingPage() {
   useEffect(() => {
     const fetchSpecialProducts = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-products`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-products`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setSpecialProducts(result.data);
         }
-      } catch {
-        // keep UI stable on failure
+      } catch (error) {
+        showError('Could not load the special products', error);
       }
     };
     fetchSpecialProducts();
@@ -116,7 +118,7 @@ export default function AddPricingPage() {
         return;
       }
       try {
-        const response = await fetch(`${API_BASE_URL}/api/products/${form.productId}/variants`);
+        const response = await apiFetch(`${API_BASE_URL}/api/products/${form.productId}/variants`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setVariants(result.data);
@@ -125,9 +127,10 @@ export default function AddPricingPage() {
           setVariants([]);
           setForm((prev) => ({ ...prev, variantId: '' }));
         }
-      } catch {
+      } catch (error) {
         setVariants([]);
         setForm((prev) => ({ ...prev, variantId: '' }));
+        showError('Could not load the choices of this product', error);
       }
     };
     loadVariants();
@@ -152,8 +155,10 @@ export default function AddPricingPage() {
       scheduleTypeOption === '__custom'
         ? customScheduleType.trim()
         : scheduleTypeOption;
-    if (!resolvedScheduleType) return;
-    if (!form.productId || !form.normalPrice || !form.scheduledPrice || !form.startAt || !form.endAt) return;
+    if (!resolvedScheduleType || !form.productId || !form.normalPrice || !form.scheduledPrice || !form.startAt || !form.endAt) {
+      showError('Not saved', 'Fill in the product, the type, both prices, and the start and end time.');
+      return;
+    }
 
     const normalPrice = Number(form.normalPrice);
     const scheduledPrice = Number(form.scheduledPrice);
@@ -161,7 +166,7 @@ export default function AddPricingPage() {
 
     try {
       setIsSaving(true);
-      const response = await fetch(`${API_BASE_URL}/api/scheduled-pricing`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/scheduled-pricing`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -181,23 +186,23 @@ export default function AddPricingPage() {
       });
       const result = await response.json();
       if (!result.success) throw new Error(result.error || 'Create failed');
+      toast({ title: 'Price plan added' });
       router.push('/admin/pricing');
     } catch (error) {
-      // ignore to keep UI stable
+      showError('Not saved', error);
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-2xl">
+    <div className="space-y-6 max-w-2xl">
         <div className="flex items-center gap-4">
-          <Link href="/admin/pricing">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/pricing">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Add Pricing Schedule</h1>
             <p className="text-muted-foreground text-sm mt-1">Create a time-based price for a product</p>
@@ -206,12 +211,12 @@ export default function AddPricingPage() {
 
         <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Product Type</label>
+            <label htmlFor="product-type" className="block text-sm font-medium text-foreground mb-2">Product Type</label>
             <Select
               value={form.productType}
               onValueChange={(value) => setForm((prev) => ({ ...prev, productType: value }))}
             >
-              <SelectTrigger className="w-full">
+              <SelectTrigger id="product-type" className="w-full">
                 <SelectValue placeholder="Select product type" />
               </SelectTrigger>
               <SelectContent>
@@ -227,6 +232,7 @@ export default function AddPricingPage() {
                 <Button
                   variant="outline"
                   role="combobox"
+                  aria-label="Product"
                   aria-expanded={productOpen}
                   className="w-full justify-between bg-background"
                 >
@@ -271,12 +277,12 @@ export default function AddPricingPage() {
 
           {variants.length > 0 && (
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Variant</label>
+              <label htmlFor="variant" className="block text-sm font-medium text-foreground mb-2">Variant</label>
               <Select
                 value={form.variantId}
                 onValueChange={(value) => setForm((prev) => ({ ...prev, variantId: value }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="variant" className="w-full">
                   <SelectValue placeholder="Select a variant" />
                 </SelectTrigger>
                 <SelectContent>
@@ -292,8 +298,8 @@ export default function AddPricingPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Normal Price</label>
-              <input
+              <label htmlFor="normal-price" className="block text-sm font-medium text-foreground mb-2">Normal Price</label>
+              <input id="normal-price"
                 type="number"
                 name="normalPrice"
                 value={form.normalPrice}
@@ -303,8 +309,8 @@ export default function AddPricingPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Scheduled Price</label>
-              <input
+              <label htmlFor="scheduled-price" className="block text-sm font-medium text-foreground mb-2">Scheduled Price</label>
+              <input id="scheduled-price"
                 type="number"
                 name="scheduledPrice"
                 value={form.scheduledPrice}
@@ -317,9 +323,9 @@ export default function AddPricingPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Schedule Type</label>
+              <label htmlFor="schedule-type" className="block text-sm font-medium text-foreground mb-2">Schedule Type</label>
               <Select value={scheduleTypeOption} onValueChange={setScheduleTypeOption}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="schedule-type" className="w-full">
                   <SelectValue placeholder="Select a schedule type" />
                 </SelectTrigger>
                 <SelectContent>
@@ -342,12 +348,12 @@ export default function AddPricingPage() {
               )}
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Status</label>
+              <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
               <Select
                 value={form.status}
                 onValueChange={(value) => setForm((prev) => ({ ...prev, status: value }))}
               >
-                <SelectTrigger className="w-full">
+                <SelectTrigger id="status" className="w-full">
                   <SelectValue placeholder="Select a status" />
                 </SelectTrigger>
                 <SelectContent>
@@ -362,8 +368,8 @@ export default function AddPricingPage() {
 
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">Start Time</label>
-              <input
+              <label htmlFor="start-time" className="block text-sm font-medium text-foreground mb-2">Start Time</label>
+              <input id="start-time"
                 type="datetime-local"
                 name="startAt"
                 value={form.startAt}
@@ -373,8 +379,8 @@ export default function AddPricingPage() {
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-foreground mb-2">End Time</label>
-              <input
+              <label htmlFor="end-time" className="block text-sm font-medium text-foreground mb-2">End Time</label>
+              <input id="end-time"
                 type="datetime-local"
                 name="endAt"
                 value={form.endAt}
@@ -386,8 +392,8 @@ export default function AddPricingPage() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Notes (optional)</label>
-            <textarea
+            <label htmlFor="notes-optional" className="block text-sm font-medium text-foreground mb-2">Notes (optional)</label>
+            <textarea id="notes-optional"
               name="notes"
               value={form.notes}
               onChange={handleChange}
@@ -401,12 +407,11 @@ export default function AddPricingPage() {
               {isSaving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Save Schedule
             </Button>
-            <Link href="/admin/pricing">
-              <Button variant="outline">Cancel</Button>
-            </Link>
+            <Button variant="outline" asChild>
+              <Link href="/admin/pricing">Cancel</Link>
+            </Button>
           </div>
         </form>
       </div>
-    </AdminLayout>
   );
 }

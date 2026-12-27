@@ -1,13 +1,15 @@
 "use client";
 
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
-import { AdminLayout } from '@/components/admin/admin-layout';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Plus, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { slugify } from '@/lib/slugify';
+import { apiFetch } from '@/lib/api-client';
+import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -49,7 +51,7 @@ export default function EditSpecialCategoryPage() {
     if (!id) return;
     const fetchCategory = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-categories`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           const found = result.data.find((c: any) => String(c.id) === String(id));
@@ -63,19 +65,20 @@ export default function EditSpecialCategoryPage() {
             setImageUrl(found.image_url || found.imageUrl || '');
           }
         }
-      } catch {
-        // ignore
+      } catch (error) {
+        showError('Could not load the category', error);
       }
     };
     const fetchLabels = async () => {
       try {
-        const response = await fetch(`${API_BASE_URL}/api/special-category-labels?categoryId=${id}`);
+        const response = await apiFetch(`${API_BASE_URL}/api/special-category-labels?categoryId=${id}`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setLabels(result.data);
         }
-      } catch {
+      } catch (error) {
         setLabels([]);
+        showError('Could not load the labels', error);
       }
     };
     fetchCategory();
@@ -98,7 +101,7 @@ export default function EditSpecialCategoryPage() {
       formData.append('fileName', `${Date.now()}-${file.name}`);
       formData.append('contentType', file.type);
       formData.append('folder', `special-categories/${id}`);
-      const response = await fetch(`${API_BASE_URL}/api/storage`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/storage`, {
         method: 'POST',
         body: formData
       });
@@ -106,7 +109,7 @@ export default function EditSpecialCategoryPage() {
       if (!result.success) throw new Error(result.error || 'Upload failed');
       setImageUrl(result.data.publicUrl);
       toast({ title: 'Success', description: 'Category image uploaded.' });
-      const ok = await fetch(`${API_BASE_URL}/api/special-categories/${id}`, {
+      const ok = await apiFetch(`${API_BASE_URL}/api/special-categories/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -142,7 +145,7 @@ export default function EditSpecialCategoryPage() {
         image_url: imageUrl || null,
         status: form.status || 'active'
       };
-      const response = await fetch(`${API_BASE_URL}/api/special-categories/${id}`, {
+      const response = await apiFetch(`${API_BASE_URL}/api/special-categories/${id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload)
@@ -162,77 +165,52 @@ export default function EditSpecialCategoryPage() {
     }
   };
 
-  const addLabel = async () => {
-    if (!labelDraft.name.trim()) return;
+  const changeLabel = async (path: string, method: string, body: object | null, done: string) => {
     setIsLabelSaving(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/api/special-category-labels`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          categoryId: Number(id),
-          name: labelDraft.name.trim(),
-          color: labelDraft.color || null,
-          is_active: labelDraft.is_active !== false
-        })
+      const response = await apiFetch(`${API_BASE_URL}/api/special-category-labels${path}`, {
+        method,
+        ...(body ? { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {})
       });
       const result = await response.json();
-      if (result.success && result.data) {
-        setLabels((prev) => [...prev, result.data]);
-        setLabelDraft({ ...emptyLabel });
-      }
+      if (!result.success) throw new Error(result.error);
+      toast({ title: done });
+      return result.data ?? true;
+    } catch (error) {
+      showError('Label not changed', error);
+      return null;
     } finally {
       setIsLabelSaving(false);
     }
+  };
+
+  const labelFields = (label: SpecialLabel) => ({ name: label.name.trim(), color: label.color || null, is_active: label.is_active !== false });
+
+  const addLabel = async () => {
+    if (!labelDraft.name.trim()) return showError('Label not added', 'Enter a name for the label.');
+    const added = await changeLabel('', 'POST', { categoryId: Number(id), ...labelFields(labelDraft) }, 'Label added');
+    if (!added) return;
+    setLabels((prev) => [...prev, added]);
+    setLabelDraft({ ...emptyLabel });
   };
 
   const updateLabel = async (label: SpecialLabel) => {
-    if (!label.id) return;
-    setIsLabelSaving(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/special-category-labels/${label.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: label.name,
-          color: label.color || null,
-          is_active: label.is_active !== false
-        })
-      });
-      const result = await response.json();
-      if (result.success && result.data) {
-        setLabels((prev) => prev.map((l) => (l.id === label.id ? result.data : l)));
-      }
-    } finally {
-      setIsLabelSaving(false);
-    }
+    const saved = await changeLabel(`/${label.id}`, 'PUT', labelFields(label), 'Label saved');
+    if (saved) setLabels((prev) => prev.map((l) => (l.id === label.id ? saved : l)));
   };
 
   const deleteLabel = async (labelId?: number) => {
-    if (!labelId) return;
-    setIsLabelSaving(true);
-    try {
-      const response = await fetch(`${API_BASE_URL}/api/special-category-labels/${labelId}`, {
-        method: 'DELETE'
-      });
-      const result = await response.json();
-      if (result.success) {
-        setLabels((prev) => prev.filter((l) => l.id !== labelId));
-      }
-    } finally {
-      setIsLabelSaving(false);
-    }
+    if (await changeLabel(`/${labelId}`, 'DELETE', null, 'Label deleted')) setLabels((prev) => prev.filter((l) => l.id !== labelId));
   };
 
   return (
-    <AdminLayout>
-      <div className="space-y-6 max-w-3xl">
+    <div className="space-y-6 max-w-3xl">
         <div className="flex items-center gap-4">
-          <Link href="/admin/special-categories">
-            <Button variant="outline" size="icon">
+          <Button aria-label="Back" variant="outline" size="icon" asChild>
+            <Link href="/admin/special-categories">
               <ArrowLeft className="w-4 h-4" />
-            </Button>
-          </Link>
+            </Link>
+          </Button>
           <div>
             <h1 className="text-3xl font-semibold text-foreground">Edit Special Category</h1>
             <p className="text-muted-foreground text-sm mt-1">Update category details and labels</p>
@@ -241,8 +219,8 @@ export default function EditSpecialCategoryPage() {
 
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Name</label>
-            <input
+            <label htmlFor="name" className="block text-sm font-medium text-foreground mb-2">Name</label>
+            <input id="name"
               type="text"
               value={form.name}
               onChange={(e) => handleChange('name', e.target.value)}
@@ -250,8 +228,8 @@ export default function EditSpecialCategoryPage() {
             />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-foreground mb-2">Description</label>
-            <textarea
+            <label htmlFor="description" className="block text-sm font-medium text-foreground mb-2">Description</label>
+            <textarea id="description"
               value={form.description}
               onChange={(e) => handleChange('description', e.target.value)}
               rows={3}
@@ -259,8 +237,8 @@ export default function EditSpecialCategoryPage() {
             />
           </div>
           <div className="md:col-span-2">
-            <label className="block text-sm font-medium text-foreground mb-2">Pickup Address</label>
-            <input
+            <label htmlFor="pickup-address" className="block text-sm font-medium text-foreground mb-2">Pickup Address</label>
+            <input id="pickup-address"
               type="text"
               value={form.pickup_address}
               onChange={(e) => handleChange('pickup_address', e.target.value)}
@@ -275,7 +253,7 @@ export default function EditSpecialCategoryPage() {
               <input
                 type="file"
                 className="hidden"
-                accept="image/*"
+                accept="image/jpeg,image/png,image/webp,image/gif,image/avif"
                 disabled={isSaving || isUploadingImage}
                 onChange={(e) => {
                   const file = e.target.files?.[0];
@@ -294,8 +272,8 @@ export default function EditSpecialCategoryPage() {
             )}
           </div>
           <div>
-            <label className="block text-sm font-medium text-foreground mb-2">Status</label>
-            <select
+            <label htmlFor="status" className="block text-sm font-medium text-foreground mb-2">Status</label>
+            <select id="status"
               value={form.status}
               onChange={(e) => handleChange('status', e.target.value)}
               className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground"
@@ -313,8 +291,8 @@ export default function EditSpecialCategoryPage() {
           </div>
           <div className="grid gap-3 md:grid-cols-3">
             <div className="md:col-span-2">
-              <label className="block text-xs font-medium text-foreground mb-2">Label Name</label>
-              <input
+              <label htmlFor="label-name" className="block text-xs font-medium text-foreground mb-2">Label Name</label>
+              <input id="label-name"
                 type="text"
                 value={labelDraft.name}
                 onChange={(e) => setLabelDraft((prev) => ({ ...prev, name: e.target.value }))}
@@ -323,8 +301,8 @@ export default function EditSpecialCategoryPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Color</label>
-              <input
+              <label htmlFor="color" className="block text-xs font-medium text-foreground mb-2">Color</label>
+              <input id="color"
                 type="color"
                 value={labelDraft.color}
                 onChange={(e) => setLabelDraft((prev) => ({ ...prev, color: e.target.value }))}
@@ -332,8 +310,8 @@ export default function EditSpecialCategoryPage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-medium text-foreground mb-2">Status</label>
-              <select
+              <label htmlFor="status-2" className="block text-xs font-medium text-foreground mb-2">Status</label>
+              <select id="status-2"
                 value={labelDraft.is_active ? 'active' : 'inactive'}
                 onChange={(e) => setLabelDraft((prev) => ({ ...prev, is_active: e.target.value === 'active' }))}
                 className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground"
@@ -353,8 +331,8 @@ export default function EditSpecialCategoryPage() {
               {labels.map((label) => (
                 <div key={label.id} className="grid gap-2 md:grid-cols-5 items-end border border-border rounded-md p-3">
                   <div className="md:col-span-2">
-                    <label className="block text-xs font-medium text-foreground mb-2">Name</label>
-                    <input
+                    <label htmlFor={`label-name-${label.id}`} className="block text-xs font-medium text-foreground mb-2">Name</label>
+                    <input id={`label-name-${label.id}`}
                       type="text"
                       value={label.name}
                       onChange={(e) =>
@@ -364,8 +342,8 @@ export default function EditSpecialCategoryPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-2">Color</label>
-                    <input
+                    <label htmlFor={`label-color-${label.id}`} className="block text-xs font-medium text-foreground mb-2">Color</label>
+                    <input id={`label-color-${label.id}`}
                       type="color"
                       value={label.color || '#166534'}
                       onChange={(e) =>
@@ -375,8 +353,8 @@ export default function EditSpecialCategoryPage() {
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-foreground mb-2">Status</label>
-                    <select
+                    <label htmlFor={`label-status-${label.id}`} className="block text-xs font-medium text-foreground mb-2">Status</label>
+                    <select id={`label-status-${label.id}`}
                       value={label.is_active === false ? 'inactive' : 'active'}
                       onChange={(e) =>
                         setLabels((prev) => prev.map((l) => (l.id === label.id ? { ...l, is_active: e.target.value === 'active' } : l)))
@@ -391,9 +369,18 @@ export default function EditSpecialCategoryPage() {
                     <Button type="button" variant="outline" onClick={() => updateLabel(label)}>
                       Save
                     </Button>
-                    <Button type="button" variant="outline" onClick={() => deleteLabel(label.id)}>
+                    <ConfirmDialog
+                  title="Delete this label?"
+                  description="This cannot be undone."
+                  confirmText="Delete"
+                  confirmVariant="destructive"
+                  onConfirm={() => deleteLabel(label.id)}
+                  trigger={
+                    <Button type="button" variant="outline" >
                       Delete
                     </Button>
+                  }
+                />
                   </div>
                 </div>
               ))}
@@ -405,11 +392,10 @@ export default function EditSpecialCategoryPage() {
           <Button onClick={handleUpdate} disabled={isSaving}>
             {isSaving ? 'Saving...' : 'Save Changes'}
           </Button>
-          <Link href="/admin/special-categories">
-            <Button variant="outline">Cancel</Button>
-          </Link>
+          <Button variant="outline" asChild>
+            <Link href="/admin/special-categories">Cancel</Link>
+          </Button>
         </div>
       </div>
-    </AdminLayout>
   );
 }

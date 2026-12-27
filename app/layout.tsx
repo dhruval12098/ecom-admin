@@ -12,7 +12,7 @@ const _geistMono = Geist_Mono({ subsets: ["latin"] });
 export const metadata: Metadata = {
   title: 'Ecommerce Admin Dashboard',
   description: 'Professional admin dashboard for managing ecommerce operations',
-  generator: 'v0.app',
+  robots: { index: false, follow: false },
   icons: {
     icon: '/favicon.ico',
     apple: '/apple-icon.png',
@@ -29,7 +29,7 @@ export default function RootLayout({
       <body className={`font-sans antialiased`} suppressHydrationWarning>
         <Providers>{children}</Providers>
         <Toaster />
-        <Analytics />
+        {process.env.VERCEL ? <Analytics /> : null}
       </body>
     </html>
   )
