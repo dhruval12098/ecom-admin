@@ -6,7 +6,7 @@ test.beforeEach(practice.reset);
 const enter = async (page: import('@playwright/test').Page, email: string, password: string) => {
   await page.goto('/admin/login');
   await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 };
 
@@ -26,6 +26,10 @@ test('login: wrong password, right password, log out', async ({ page, allow }) =
   await expect(page).toHaveURL(/\/admin\/login/);
   await enter(page, 'owner@shop.test', 'wrong');
   await expect(page.getByText('Invalid credentials')).toBeVisible();
+  await page.getByRole('button', { name: 'Show password' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'text');
+  await page.getByRole('button', { name: 'Hide password' }).click();
+  await expect(page.getByLabel('Password', { exact: true })).toHaveAttribute('type', 'password');
   await enter(page, 'owner@shop.test', PASSWORD);
   await expect(page).toHaveURL(/\/admin\/dashboard/);
 });
@@ -48,6 +52,11 @@ test('two-step login: turn on, log in with a code, use a recovery code, turn off
   const codes = await page.getByRole('dialog').getByRole('listitem').allInnerTexts();
   expect(codes.length).toBeGreaterThanOrEqual(8);
   await page.getByRole('button', { name: 'I have saved them' }).click();
+
+  await page.evaluate(() => localStorage.clear());
+  await enter(page, 'owner@shop.test', PASSWORD);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByLabel('Email')).toHaveValue('owner@shop.test');
 
   for (const code of [phoneCode(secret), codes[0]]) {
     await page.evaluate(() => localStorage.clear());

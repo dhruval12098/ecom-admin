@@ -79,7 +79,7 @@ export default function BusinessInfoPage() {
       </Button>
 
       <div className="space-y-4">
-        <h1 className="text-3xl font-bold text-foreground">Business Information</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Business Information</h1>
         <p className="text-muted-foreground">Update the contact details shown on the Contact page.</p>
       </div>
 
@@ -94,7 +94,7 @@ export default function BusinessInfoPage() {
                 value={contactContent.visitStoreLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, visitStoreLines: e.target.value.split('\n')})}
                 rows={3}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               />
             </div>
             <div>
@@ -103,7 +103,7 @@ export default function BusinessInfoPage() {
                 value={contactContent.emailLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, emailLines: e.target.value.split('\n')})}
                 rows={3}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               />
             </div>
             <div>
@@ -112,7 +112,7 @@ export default function BusinessInfoPage() {
                 value={contactContent.phoneLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, phoneLines: e.target.value.split('\n')})}
                 rows={3}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               />
             </div>
             <div>
@@ -121,7 +121,7 @@ export default function BusinessInfoPage() {
                 value={contactContent.hoursLines.join('\n')}
                 onChange={(e) => setContactContent({...contactContent, hoursLines: e.target.value.split('\n')})}
                 rows={3}
-                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 border border-border rounded-lg focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               />
             </div>
             <Button onClick={handleSave} className="gap-2" disabled={isSaving}>

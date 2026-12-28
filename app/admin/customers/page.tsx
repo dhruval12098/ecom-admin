@@ -1,13 +1,13 @@
 'use client';
 
+import { TableState } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
-import { apiFetch } from '@/lib/api-client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 
 export default function CustomersPage() {
@@ -15,27 +15,7 @@ export default function CustomersPage() {
   const [page, setPage] = useState(1);
   const pageSize = 20;
 
-  const [customers, setCustomers] = useState<any[]>([]);
-  const [isLoadingCustomers, setIsLoadingCustomers] = useState(true);
-  const [customersError, setCustomersError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const fetchCustomers = async () => {
-      try {
-        setIsLoadingCustomers(true);
-        setCustomersError(null);
-        const response = await apiFetch(`${API_BASE_URL}/api/customers`);
-        const result = await response.json();
-        if (!result.success) throw new Error(result.error || 'Failed to fetch');
-        setCustomers(Array.isArray(result.data) ? result.data : []);
-      } catch (err: any) {
-        setCustomersError(err?.message || 'Failed to load customers');
-      } finally {
-        setIsLoadingCustomers(false);
-      }
-    };
-    fetchCustomers();
-  }, []);
+  const { data: customers = [], error, isLoading, reload } = useApi<any[]>('/api/customers');
 
   const query = search.trim().toLowerCase();
   const filteredCustomers = customers.filter((customer) => {
@@ -61,7 +41,7 @@ export default function CustomersPage() {
     <div className="space-y-6 text-[13px]">
       {/* Header */}
       <div>
-        <h1 className="text-3xl font-semibold text-foreground">Customers</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Customers</h1>
         <p className="text-muted-foreground text-sm mt-1">Manage your customer database</p>
       </div>
 
@@ -74,7 +54,7 @@ export default function CustomersPage() {
             placeholder="Search customers..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
           />
         </div>
       </div>
@@ -94,28 +74,15 @@ export default function CustomersPage() {
               </tr>
             </thead>
             <tbody>
-              {isLoadingCustomers && (
-                <tr>
-                  <td className="px-6 py-6 text-[13px] text-muted-foreground" colSpan={6}>
-                    Loading customers...
-                  </td>
-                </tr>
-              )}
-              {!isLoadingCustomers && customersError && (
-                <tr>
-                  <td className="px-6 py-6 text-[13px] text-destructive" colSpan={6}>
-                    {customersError}
-                  </td>
-                </tr>
-              )}
-              {!isLoadingCustomers && !customersError && pagedCustomers.length === 0 && (
+              <TableState columns={6} isLoading={isLoading} error={error} isEmpty={pagedCustomers.length === 0} empty="No customers found." onRetry={reload} />
+              {pagedCustomers.length === 0 && (
                 <tr>
                   <td className="px-6 py-6 text-[13px] text-muted-foreground" colSpan={6}>
                     No customers found.
                   </td>
                 </tr>
               )}
-              {!isLoadingCustomers && !customersError && pagedCustomers.map((customer) => (
+              {pagedCustomers.map((customer) => (
                 <tr key={customer.id} className="border-b border-border hover:bg-muted/30 transition">
                   <td className="px-4 py-2 text-[13px] font-medium text-foreground">{customer.full_name || '-'}</td>
                   <td className="px-4 py-2 text-[13px] text-muted-foreground">{customer.email || '-'}</td>
@@ -125,8 +92,8 @@ export default function CustomersPage() {
                     <Badge
                       className={
                         customer.status === 'Active'
-                          ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
-                          : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                          ? 'tone-success'
+                          : 'tone-neutral'
                       }
                     >
                       {customer.status || 'Active'}

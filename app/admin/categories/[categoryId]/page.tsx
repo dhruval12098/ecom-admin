@@ -1,5 +1,7 @@
 'use client';
 
+import { Skeleton } from '@/components/admin/table-state';
+import type { CategoryNode, ListProduct } from '@/lib/product-list';
 import { useEffect, useState } from 'react';
 import { showError } from '@/lib/show-error';
 import { useParams } from 'next/navigation';
@@ -38,6 +40,7 @@ export default function CategoryDetailsPage() {
   const { toast } = useToast();
   const [categoryName, setCategoryName] = useState('Category');
   const [subcategories, setSubcategories] = useState<Subcategory[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [newSub, setNewSub] = useState({ name: '', slug: '', imageUrl: '' });
   const [isUploading, setIsUploading] = useState(false);
@@ -52,21 +55,25 @@ export default function CategoryDetailsPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
-        const result = await response.json();
+        const [result, products] = await Promise.all(
+          ['/api/categories/tree', '/api/products/list'].map((path) => apiFetch(`${API_BASE_URL}${path}`).then((response) => response.json()))
+        );
         if (result.success && Array.isArray(result.data)) {
-          const cat = result.data.find((c: any) => String(c.id) === categoryId);
+          const cat = result.data.find((c: CategoryNode) => String(c.id) === categoryId);
           if (cat) {
             setCategoryName(cat.name);
-            const normalized = (cat.subcategories || []).map((sub: any) => ({
+            const normalized = (cat.subcategories || []).map((sub: CategoryNode['subcategories'][number] & { image?: string | null; image_url?: string | null }) => ({
               ...sub,
-              image_url: sub.image_url || sub.image || null
+              image_url: sub.image_url || sub.image || null,
+              products: (products.data || []).filter((product: ListProduct) => product.subcategory_id === sub.id)
             }));
             setSubcategories(normalized);
           }
         }
       } catch (error) {
         showError('Failed to load category', error);
+      } finally {
+        setIsLoading(false);
       }
     };
     if (categoryId) {
@@ -282,7 +289,7 @@ export default function CategoryDetailsPage() {
             </Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">{categoryName}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{categoryName}</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage subcategories</p>
           </div>
           <div className="ml-auto">
@@ -346,10 +353,10 @@ export default function CategoryDetailsPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {subcategories.map((sub) => (
-          <Card key={sub.id} className="p-5 border border-slate-200 rounded-none shadow-sm hover:shadow transition-shadow bg-white">
+          <Card key={sub.id} className="p-5 border border-border rounded-lg shadow-sm bg-card">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-start gap-3">
-                  <div className="h-12 w-12 rounded-none bg-slate-100 overflow-hidden flex items-center justify-center">
+                  <div className="h-12 w-12 rounded-md bg-secondary overflow-hidden flex items-center justify-center">
                     {sub.image_url ? (
                       <img src={sub.image_url} alt={sub.name} className="h-full w-full object-cover" />
                     ) : (
@@ -357,7 +364,7 @@ export default function CategoryDetailsPage() {
                     )}
                   </div>
                   <div>
-                    <div className="text-sm font-semibold text-slate-900">{sub.name}</div>
+                    <div className="text-sm font-semibold text-foreground">{sub.name}</div>
                     <div className="text-xs text-muted-foreground">{sub.slug}</div>
                   </div>
                 </div>
@@ -387,7 +394,8 @@ export default function CategoryDetailsPage() {
               </div>
             </Card>
           ))}
-          {subcategories.length === 0 && (
+          {isLoading && [1, 2, 3].map((n) => <Skeleton key={n} className="h-32" />)}
+          {!isLoading && subcategories.length === 0 && (
             <div className="text-muted-foreground text-sm">No subcategories yet.</div>
           )}
         </div>
@@ -430,7 +438,7 @@ export default function CategoryDetailsPage() {
               <label className="block text-xs font-medium text-foreground mb-2">Display Image</label>
               <div className="flex items-center gap-3">
                 <Button asChild variant="outline" className="gap-2">
-                  <label className="inline-flex items-center justify-center rounded-md bg-slate-200 text-black text-xs font-medium px-3 py-2 shadow-none border border-gray-300 cursor-pointer">
+                  <label className="inline-flex items-center justify-center rounded-md bg-secondary text-foreground text-xs font-medium px-3 py-2 shadow-none border border-border cursor-pointer">
                     Choose File
                     <input
                       type="file"
@@ -476,18 +484,18 @@ export default function CategoryDetailsPage() {
             <DialogTitle>Delete Subcategory</DialogTitle>
           </DialogHeader>
           <div className="space-y-3">
-            <div className="flex items-start gap-2 text-sm text-slate-700">
-              <AlertTriangle className="mt-0.5 h-4 w-4 text-amber-700" />
+            <div className="flex items-start gap-2 text-sm text-muted-foreground">
+              <AlertTriangle className="mt-0.5 h-4 w-4 text-foreground" />
               <span>This action cannot be undone.</span>
             </div>
-            <div className="text-sm text-slate-700">
+            <div className="text-sm text-muted-foreground">
               <span className="font-semibold">{deleteTarget?.name}</span> can only be deleted when it has no products.
             </div>
-            <div className="border border-slate-200 rounded-lg max-h-56 overflow-auto">
+            <div className="border border-border rounded-lg max-h-56 overflow-auto">
               {deleteTarget?.products && deleteTarget.products.length > 0 ? (
                 <ul className="divide-y divide-slate-100">
                   {deleteTarget.products.map((product) => (
-                    <li key={product.id} className="px-4 py-2 text-sm text-slate-700">
+                    <li key={product.id} className="px-4 py-2 text-sm text-muted-foreground">
                       {product.name}
                     </li>
                   ))}

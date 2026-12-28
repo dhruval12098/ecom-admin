@@ -3,14 +3,33 @@
 import { memo, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronDown, ShoppingBasket } from 'lucide-react';
+import { ChevronDown, Leaf } from 'lucide-react';
 import { DASHBOARD, MENU, isOn, type MenuItem } from '@/lib/admin-menu';
 import { isOwnerPage, useIsOwner } from '@/lib/admin-role';
+import { preload } from '@/lib/use-api';
 import { useNewOrders } from '@/lib/use-new-orders';
 import { cn } from '@/lib/utils';
 
 const FOLDED_KEY = 'adminMenuFolded';
 const SCROLL_KEY = 'adminSidebarScrollTop';
+
+// What a page asks for first. It is fetched when the mouse or the keyboard reaches the menu line, so the page opens with its data.
+const FIRST: Record<string, string[]> = {
+  '/admin/dashboard': ['/api/reports/dashboard'],
+  '/admin/orders': ['/api/orders?page=1&pageSize=10'],
+  '/admin/payments': ['/api/payments'],
+  '/admin/customers': ['/api/customers'],
+  '/admin/reviews': ['/api/product-reviews/admin?page=1&limit=10&search='],
+  '/admin/products': ['/api/products/list', '/api/categories/tree'],
+  '/admin/categories': ['/api/categories/tree'],
+  '/admin/inventory': ['/api/products/stock'],
+  '/admin/special-products': ['/api/special-products'],
+  '/admin/special-categories': ['/api/special-categories'],
+  '/admin/pricing': ['/api/scheduled-pricing', '/api/special-products'],
+  '/admin/coupons': ['/api/coupons'],
+  '/admin/docs': ['/api/docs'],
+  '/admin/settings': ['/api/settings']
+};
 
 const readFolded = (): string[] => {
   try {
@@ -68,11 +87,13 @@ export const Sidebar = memo(function Sidebar({ isOpen, isSmall, onClose }: { isO
         key={item.href}
         href={item.href}
         onClick={onClose}
+        onMouseEnter={() => FIRST[item.href]?.forEach(preload)}
+        onFocus={() => FIRST[item.href]?.forEach(preload)}
         title={isSmall ? item.label : undefined}
         aria-current={isActive ? 'page' : undefined}
         className={cn(
-          'admin-nav-item relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
-          isActive ? 'active bg-sidebar-accent' : 'hover:bg-sidebar-accent/60',
+          'admin-nav-item relative flex h-8 items-center gap-2.5 rounded-md px-2.5 text-[13px] font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring',
+          isActive ? 'active bg-sidebar-accent text-sidebar-accent-foreground' : 'text-sidebar-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground',
           isSmall && 'lg:w-9'
         )}
       >
@@ -80,7 +101,7 @@ export const Sidebar = memo(function Sidebar({ isOpen, isSmall, onClose }: { isO
         <span className={cn('truncate transition-opacity duration-150', isSmall && 'lg:opacity-0')}>{item.label}</span>
         {badge && (
           <span className={cn(
-            'flex h-5 min-w-5 items-center justify-center rounded-full bg-red-600 px-1.5 text-[10px] font-semibold text-white',
+            'flex h-5 min-w-5 items-center justify-center rounded-full bg-sidebar-primary px-1.5 text-[10px] font-semibold text-sidebar-primary-foreground',
             isSmall ? 'lg:absolute lg:left-5 lg:-top-1 lg:h-4 lg:min-w-4 lg:px-1 max-lg:ml-auto' : 'ml-auto'
           )}>
             {badge}
@@ -96,7 +117,7 @@ export const Sidebar = memo(function Sidebar({ isOpen, isSmall, onClose }: { isO
       <aside
         id="admin-menu"
         className={cn(
-          'admin-sidebar fixed left-0 top-0 z-50 h-dvh w-60 overflow-hidden border-r border-border bg-sidebar text-sidebar-foreground lg:z-auto',
+          'admin-sidebar fixed left-0 top-0 z-50 h-dvh w-60 overflow-hidden border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:z-auto',
           isSmall && 'lg:w-15',
           !isOpen && 'max-lg:-translate-x-full max-lg:invisible'
         )}
@@ -104,26 +125,26 @@ export const Sidebar = memo(function Sidebar({ isOpen, isSmall, onClose }: { isO
         {/* The inside keeps its full width. Only the frame around it gets smaller, so nothing in it has to move. */}
         <div className="flex h-full w-60 flex-col">
           <div className="flex h-16 shrink-0 items-center gap-2.5 border-b border-sidebar-border px-3.5">
-            <div className="flex size-8 shrink-0 items-center justify-center rounded bg-primary">
-              <ShoppingBasket className="size-5 text-primary-foreground" aria-hidden />
+            <div className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-primary">
+              <Leaf className="size-4.5 text-primary-foreground" aria-hidden />
             </div>
-            <span className={cn('text-sm font-semibold transition-opacity duration-150', isSmall && 'lg:opacity-0')}>Tulsi - ADMIN</span>
+            <span className={cn('text-[15px] font-semibold tracking-tight text-foreground transition-opacity duration-150', isSmall && 'lg:opacity-0')}>Tulsi Admin</span>
           </div>
 
-          <nav ref={navRef} aria-label="Admin" className={cn('admin-scrollbar flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-3', isSmall && 'lg:[scrollbar-width:none]')}>
+          <nav ref={navRef} aria-label="Admin" className="admin-scrollbar flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-3">
             {link(DASHBOARD)}
             {MENU.map(({ id, label, items }) => {
               const shown = items.filter((item) => isOwner || !isOwnerPage(item.href));
               const isFolded = folded.includes(id);
               return (
-                <section key={id} aria-label={label} className={cn('mt-3', isSmall && 'lg:mt-2 lg:w-9 lg:border-t lg:border-sidebar-border lg:pt-2')}>
+                <section key={id} aria-label={label} className={cn('mt-4', isSmall && 'lg:mt-2 lg:w-9 lg:border-t lg:border-sidebar-border lg:pt-2')}>
                   <button
                     type="button"
                     aria-expanded={!isFolded}
                     aria-controls={`menu-${id}`}
                     onClick={() => toggle(id)}
                     className={cn(
-                      'flex h-7 w-full items-center justify-between rounded-md px-2.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground hover:text-sidebar-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary',
+                      'flex h-7 w-full items-center justify-between rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:text-sidebar-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sidebar-ring',
                       isSmall && 'lg:hidden'
                     )}
                   >

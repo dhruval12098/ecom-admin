@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from '@/components/admin/table-state';
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -35,6 +36,7 @@ export default function SpecialSubcategoriesPage() {
   const { toast } = useToast();
   const [categoryName, setCategoryName] = useState('Special Category');
   const [subcategories, setSubcategories] = useState<SpecialSubcategory[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
   const [isAdding, setIsAdding] = useState(false);
   const [newSub, setNewSub] = useState({ name: '', description: '', status: 'active' });
   const [newSubImageUrl, setNewSubImageUrl] = useState('');
@@ -111,6 +113,8 @@ export default function SpecialSubcategoriesPage() {
         }
       } catch (error) {
         showError('Failed to load special subcategories', error);
+      } finally {
+        setIsLoading(false);
       }
     };
     if (categoryId) {
@@ -244,7 +248,7 @@ export default function SpecialSubcategoriesPage() {
             </Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">{categoryName}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{categoryName}</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage special subcategories</p>
           </div>
           <div className="ml-auto">
@@ -315,12 +319,12 @@ export default function SpecialSubcategoriesPage() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
           {subcategories.map((sub) => (
-            <Card key={sub.id} className="p-5 border border-slate-200 rounded-none shadow-sm hover:shadow transition-shadow bg-white">
+            <Card key={sub.id} className="p-5 border border-border rounded-lg shadow-sm bg-card">
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <div className="text-sm font-semibold text-slate-900">{sub.name}</div>
+                  <div className="text-sm font-semibold text-foreground">{sub.name}</div>
                   {(sub.image_url || sub.imageUrl) && (
-                    <div className="mt-2 h-24 w-full max-w-[180px] overflow-hidden rounded-md border border-slate-200">
+                    <div className="mt-2 h-24 w-full max-w-[180px] overflow-hidden rounded-md border border-border">
                       <img
                         src={sub.image_url || sub.imageUrl || ''}
                         alt={sub.name}
@@ -349,7 +353,8 @@ export default function SpecialSubcategoriesPage() {
               </div>
             </Card>
           ))}
-          {subcategories.length === 0 && (
+          {isLoading && [1, 2, 3].map((n) => <Skeleton key={n} className="h-32" />)}
+          {!isLoading && subcategories.length === 0 && (
             <div className="text-muted-foreground text-sm">No subcategories yet.</div>
           )}
         </div>

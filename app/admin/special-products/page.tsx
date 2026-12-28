@@ -1,6 +1,7 @@
 'use client';
 
-import { showError } from '@/lib/show-error';
+import { TableState } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -15,7 +16,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { Pencil, Trash2, Plus } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
@@ -29,35 +30,17 @@ type SpecialProduct = {
   sort_order?: number | null;
 };
 
+const NONE: SpecialProduct[] = [];
+
 export default function SpecialProductsPage() {
   const { toast } = useToast();
-  const [products, setProducts] = useState<SpecialProduct[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: products = NONE, error, isLoading, reload } = useApi<SpecialProduct[]>('/api/special-products');
   const [deleteTarget, setDeleteTarget] = useState<SpecialProduct | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
 
   const sorted = useMemo(() => {
     return [...products].sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
   }, [products]);
-
-  const fetchProducts = async () => {
-    setIsLoading(true);
-    try {
-      const response = await apiFetch(`${API_BASE_URL}/api/special-products`);
-      const result = await response.json();
-      if (result.success && Array.isArray(result.data)) {
-        setProducts(result.data);
-      }
-    } catch (error) {
-      showError('Failed to load special products', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchProducts();
-  }, []);
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -70,7 +53,7 @@ export default function SpecialProductsPage() {
       if (result.success) {
         toast({ title: 'Deleted', description: 'Special product removed.' });
         setDeleteTarget(null);
-        fetchProducts();
+        reload();
       } else {
         throw new Error(result.error || 'Failed to delete');
       }
@@ -90,7 +73,7 @@ export default function SpecialProductsPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Special Products</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Special Products</h1>
             <p className="text-muted-foreground text-sm mt-1">
               Manage preorder-only products for special categories.
             </p>
@@ -123,20 +106,7 @@ export default function SpecialProductsPage() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading && (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-6 text-muted-foreground">
-                      Loading...
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && sorted.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-6 text-muted-foreground">
-                      No special products yet.
-                    </td>
-                  </tr>
-                )}
+                <TableState columns={4} isLoading={isLoading} error={error} isEmpty={products.length === 0} empty="No special products yet." onRetry={reload} />
                 {sorted.map((product) => (
                   <tr key={product.id} className="border-t border-border hover:bg-muted/20">
                     <td className="px-4 py-3">

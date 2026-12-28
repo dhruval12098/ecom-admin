@@ -1,12 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { showError } from '@/lib/show-error';
+import { Skeleton } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import Link from 'next/link';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
 import {
 
   Table,
@@ -16,9 +15,7 @@ import {
   TableHeader,
   TableRow,
 } from '@/components/ui/table';
-import { apiFetch } from '@/lib/api-client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 type Inquiry = {
   id: number;
@@ -31,27 +28,7 @@ type Inquiry = {
 };
 
 export default function InquiriesPage() {
-  const { toast } = useToast();
-  const [isLoading, setIsLoading] = useState(true);
-  const [messages, setMessages] = useState<Inquiry[]>([]);
-
-  useEffect(() => {
-    const fetchMessages = async () => {
-      try {
-        const response = await apiFetch(`${API_BASE_URL}/api/contact/messages?limit=50`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setMessages(result.data);
-        }
-      } catch (error) {
-        showError('Failed to load inquiries', error);
-      } finally {
-        setIsLoading(false);
-      }
-    };
-
-    fetchMessages();
-  }, [toast]);
+  const { data: messages = [], error, isLoading } = useApi<Inquiry[]>('/api/contact/messages?limit=50');
 
   return (
     <>
@@ -63,16 +40,17 @@ export default function InquiriesPage() {
       </Button>
 
       <div className="space-y-4">
-        <h1 className="text-3xl font-bold text-foreground">Inquiries</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Inquiries</h1>
         <p className="text-muted-foreground">All Contact form submissions.</p>
       </div>
 
       <Card className="p-6 mt-6">
         {isLoading ? (
-          <div className="text-muted-foreground">Loading...</div>
+          <div className="space-y-3">{[1, 2, 3, 4].map((n) => <Skeleton key={n} className="h-5" />)}</div>
         ) : (
           <div>
-            {messages.length === 0 && (
+            {error && <p role="alert" className="text-sm text-destructive">This could not be loaded: {error}</p>}
+            {!error && messages.length === 0 && (
               <div className="text-muted-foreground">No inquiries yet.</div>
             )}
             {messages.length > 0 && (

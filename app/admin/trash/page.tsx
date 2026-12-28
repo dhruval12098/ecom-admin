@@ -258,7 +258,7 @@ export default function AdminTrashPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold text-foreground">Storage Trash</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Storage Trash</h1>
         <p className="text-sm text-muted-foreground mt-1">
           Review unused images per folder and move them to the recycle bin.
         </p>
@@ -383,7 +383,7 @@ export default function AdminTrashPage() {
                             <span
                               className={cn(
                                 'inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium',
-                                isUsed ? 'bg-emerald-500/10 text-emerald-700' : 'bg-amber-500/10 text-amber-700'
+                                isUsed ? 'tone-success' : 'tone-warning'
                               )}
                             >
                               {isUsed ? 'Used' : 'Unused'}

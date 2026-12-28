@@ -91,3 +91,12 @@ export const confirm = (page: Page, name: string | RegExp) => page.getByRole('al
 
 /** The table row or card that contains this text. */
 export const row = (page: Page, text: string) => page.locator('main').getByRole('row').filter({ hasText: text });
+
+/** Goes to the next step of a form. A second press right after it is ignored there, as part of a double click, so this waits a moment. */
+export const nextStep = async (page: Page) => {
+  const now = page.locator('[aria-current=step]');
+  const before = await now.innerText();
+  await page.getByRole('button', { name: 'Next' }).click();
+  await expect(now).not.toHaveText(before);
+  await page.waitForTimeout(450);
+};

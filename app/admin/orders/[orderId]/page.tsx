@@ -50,12 +50,12 @@ export default function OrderDetailsPage() {
   const [downloadSeconds, setDownloadSeconds] = useState(0);
   const { toast } = useToast();
   const statusTone: Record<string, string> = {
-    Pending: 'bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300',
-    Confirmed: 'bg-blue-100 text-blue-800 dark:bg-blue-500/15 dark:text-blue-300',
-    Preparing: 'bg-purple-100 text-purple-800 dark:bg-purple-500/15 dark:text-purple-300',
-    'Out for Delivery': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-500/15 dark:text-indigo-300',
-    Delivered: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-500/15 dark:text-emerald-300',
-    Cancelled: 'bg-rose-100 text-rose-800 dark:bg-rose-500/15 dark:text-rose-300',
+    Pending: 'tone-warning',
+    Confirmed: 'tone-info',
+    Preparing: 'tone-progress',
+    'Out for Delivery': 'tone-progress',
+    Delivered: 'tone-success',
+    Cancelled: 'tone-danger',
   };
 
   const normalizeStatus = (status: string) => {
@@ -261,7 +261,7 @@ export default function OrderDetailsPage() {
             </Button>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-2xl font-semibold text-foreground">
+                <h1 className="text-2xl font-semibold tracking-tight text-foreground">
                   Order {order?.order_number || orderId}
                 </h1>
                 <Badge className={`border border-transparent ${statusTone[canonicalStatus(currentStatus)] || 'bg-muted text-foreground'}`}>
@@ -353,7 +353,7 @@ export default function OrderDetailsPage() {
               {normalizedPaymentStatus}
             </p>
                   {(isRefunding || isRefundPending) && (
-                    <div className="mt-2 flex items-center gap-2 text-xs text-amber-700">
+                    <div className="mt-2 flex items-center gap-2 text-xs text-foreground">
                       <Loader2 className="w-3 h-3 animate-spin" />
                       Refund processing...
                     </div>
@@ -615,7 +615,7 @@ export default function OrderDetailsPage() {
                           return parts.detail !== '-' ? `${parts.gateway} • ${parts.detail}` : parts.gateway;
                         })()}
                         </span>
-                        <Badge className="bg-emerald-50 text-emerald-700 dark:bg-emerald-900/20 dark:text-emerald-400 px-2 py-0.5 text-xs font-semibold">
+                        <Badge className="tone-success px-2 py-0.5 text-xs font-semibold">
                           {order?.payments?.[0]?.status || 'Pending'}
                         </Badge>
                       </div>

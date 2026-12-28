@@ -34,7 +34,7 @@ type Tab = keyof typeof TABS;
 function PageLinks({ pages }: { pages: typeof ABOUT }) {
   return pages.map(({ mark, title, text, href }) => (
     <Link key={href} href={href}>
-      <Card className="p-5 h-full rounded-lg shadow-sm hover:shadow transition-shadow">
+      <Card className="p-5 h-full rounded-lg shadow-sm">
         <div className="flex items-start gap-3">
           <div className="h-8 w-8 shrink-0 rounded-md bg-muted flex items-center justify-center text-muted-foreground text-xs" aria-hidden>{mark}</div>
           <div>
@@ -62,7 +62,7 @@ function Content() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">Content Management</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Content Management</h1>
         <p className="text-muted-foreground mt-1">Manage website content and sections</p>
       </div>
       <div className="flex gap-4 overflow-x-auto border-b border-border">

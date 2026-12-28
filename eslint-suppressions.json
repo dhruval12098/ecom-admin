@@ -19,11 +19,6 @@
       "count": 1
     }
   },
-  "app/admin/categories/[categoryId]/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "app/admin/categories/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
@@ -56,17 +51,9 @@
   },
   "app/admin/customers/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 2
+      "count": 1
     },
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "app/admin/dashboard/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    },
-    "react/no-unescaped-entities": {
       "count": 1
     }
   },
@@ -88,14 +75,9 @@
   },
   "app/admin/inventory/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     },
     "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
-  "app/admin/login/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },
@@ -109,7 +91,7 @@
   },
   "app/admin/orders/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
+      "count": 2
     }
   },
   "app/admin/payments/page.tsx": {
@@ -141,52 +123,14 @@
       "count": 1
     }
   },
-  "app/admin/products/add/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 2
-    }
-  },
   "app/admin/products/edit/[id]/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 3
-    }
-  },
-  "app/admin/products/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 5
-    },
     "react-hooks/set-state-in-effect": {
       "count": 1
-    },
-    "react/no-unescaped-entities": {
-      "count": 2
-    }
-  },
-  "app/admin/reports/_components/report-tables.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    }
-  },
-  "app/admin/reports/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 16
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 4
     }
   },
   "app/admin/reviews/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 3
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
+      "count": 2
     }
   },
   "app/admin/settings/page.tsx": {
@@ -217,9 +161,6 @@
   "app/admin/special-categories/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
       "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
-      "count": 1
     }
   },
   "app/admin/special-products/_components/special-product-form.tsx": {
@@ -237,9 +178,6 @@
   },
   "app/admin/special-products/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 1
-    },
-    "react-hooks/set-state-in-effect": {
       "count": 1
     }
   },
@@ -277,11 +215,6 @@
   },
   "components/admin/team-logins.tsx": {
     "react-hooks/set-state-in-effect": {
-      "count": 1
-    }
-  },
-  "components/dashboard/recent-orders-table.tsx": {
-    "@typescript-eslint/no-explicit-any": {
       "count": 1
     }
   },

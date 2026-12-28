@@ -109,7 +109,7 @@ export default function EditCouponPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Edit Coupon</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Edit Coupon</h1>
           <p className="text-muted-foreground text-sm mt-1">Update a discount coupon</p>
         </div>
       </div>
@@ -129,7 +129,7 @@ export default function EditCouponPage() {
               onChange={handleChange}
               placeholder="e.g., SAVE10"
               required
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             />
           </div>
 
@@ -159,7 +159,7 @@ export default function EditCouponPage() {
                 onChange={handleChange}
                 placeholder="e.g., 10"
                 required
-                className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               />
             </div>
           </div>
@@ -198,7 +198,7 @@ export default function EditCouponPage() {
               value={formData.usageLimit}
               onChange={handleChange}
               placeholder="e.g., 100"
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             />
           </div>
 

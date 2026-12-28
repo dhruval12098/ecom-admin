@@ -182,7 +182,7 @@ export default function OurStoryPage() {
               Back to About
             </Link>
           </Button>
-          <h1 className="text-3xl font-bold text-foreground">Manage Our Story</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Manage Our Story</h1>
           <p className="text-muted-foreground mt-1">Edit the description and image for the "Our Story" section on the frontend.</p>
         </div>
       </div>

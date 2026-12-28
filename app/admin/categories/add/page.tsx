@@ -126,7 +126,7 @@ export default function AddCategoryPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Add New Category</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Add New Category</h1>
           <p className="text-muted-foreground text-sm mt-1">Create a new product category</p>
         </div>
       </div>
@@ -166,7 +166,7 @@ export default function AddCategoryPage() {
               onChange={handleChange}
               placeholder="e.g., Main Course"
               required
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             />
           </div>
 
@@ -176,7 +176,7 @@ export default function AddCategoryPage() {
               name="status"
               value={formData.status}
               onChange={handleChange}
-              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full px-4 py-2 rounded-md bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             >
               <option value="active">Active</option>
               <option value="inactive">Inactive</option>

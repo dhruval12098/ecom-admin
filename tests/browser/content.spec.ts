@@ -46,6 +46,7 @@ test('hero banner: add with a picture, switch, delete; the picture goes to the r
 
 test('a picture that is in use cannot be selected for deletion', async ({ page }) => {
   await page.goto('/admin/products/edit/1');
+  await page.getByRole('button', { name: 'Pictures' }).click();
   await page.locator('main input[type=file]').first().setInputFiles(picture());
   await toast(page, /uploaded/i);
   await page.getByRole('button', { name: 'Update Product' }).first().click();

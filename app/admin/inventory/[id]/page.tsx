@@ -88,10 +88,10 @@ export default function InventoryDetailPage() {
 
   const statusTone =
     metrics.status === 'Normal'
-      ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+      ? 'tone-success'
       : metrics.status === 'Low Stock'
-        ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
-        : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400';
+        ? 'tone-warning'
+        : 'tone-danger';
 
   const startVariantEdit = (variant: any) => {
     setEditingVariantId(variant.id);
@@ -181,7 +181,7 @@ export default function InventoryDetailPage() {
         <div className="space-y-6 text-[13px]">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-3xl font-semibold text-foreground">Inventory Detail</h1>
+              <h1 className="text-2xl font-semibold tracking-tight text-foreground">Inventory Detail</h1>
               <p className="text-muted-foreground text-sm mt-1">Product stock and variant totals</p>
             </div>
             <Link href="/admin/inventory" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground">
@@ -191,11 +191,11 @@ export default function InventoryDetailPage() {
           </div>
 
           {error && (
-            <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-900 rounded-lg p-4 flex items-start gap-3">
-              <AlertCircle className="w-5 h-5 text-red-700 dark:text-red-500 mt-0.5 flex-shrink-0" />
+            <div className="tone-danger border rounded-lg p-4 flex items-start gap-3">
+              <AlertCircle className="w-5 h-5 text-destructive mt-0.5 flex-shrink-0" />
               <div>
-                <p className="font-semibold text-red-900 dark:text-red-100">Unable to load</p>
-                <p className="text-sm text-red-800 dark:text-red-200">{error}</p>
+                <p className="font-semibold text-destructive">Unable to load</p>
+                <p className="text-sm text-destructive">{error}</p>
               </div>
             </div>
           )}

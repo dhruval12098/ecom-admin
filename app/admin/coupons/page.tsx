@@ -1,40 +1,24 @@
 'use client';
 
+import { TableState } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import Link from 'next/link';
 import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Plus } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { apiFetch } from '@/lib/api-client';
 import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 
-export default function CouponsPage() {
-  const [coupons, setCoupons] = useState<any[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+const NONE: any[] = [];
 
-  useEffect(() => {
-    const fetchCoupons = async () => {
-      try {
-        setIsLoading(true);
-        setError(null);
-        const response = await apiFetch(`${API_BASE_URL}/api/coupons`);
-        const result = await response.json();
-        if (!result.success) throw new Error(result.error || 'Failed to fetch');
-        setCoupons(Array.isArray(result.data) ? result.data : []);
-      } catch (err: any) {
-        setError(err?.message || 'Failed to load coupons');
-      } finally {
-        setIsLoading(false);
-      }
-    };
-    fetchCoupons();
-  }, []);
+export default function CouponsPage() {
+  const { data: coupons = NONE, error, isLoading, reload, setData: setCoupons } = useApi<any[]>('/api/coupons');
 
   const handleDelete = async (id: number) => {
     try {
@@ -77,7 +61,7 @@ export default function CouponsPage() {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Coupons</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Coupons</h1>
           <p className="text-muted-foreground text-sm mt-1">Manage discount coupons</p>
         </div>
         <Button asChild>
@@ -104,28 +88,8 @@ export default function CouponsPage() {
               </tr>
             </thead>
             <tbody>
-              {isLoading && (
-                <tr>
-                  <td className="px-6 py-6 text-sm text-muted-foreground" colSpan={7}>
-                    Loading coupons...
-                  </td>
-                </tr>
-              )}
-              {!isLoading && error && (
-                <tr>
-                  <td className="px-6 py-6 text-sm text-destructive" colSpan={7}>
-                    {error}
-                  </td>
-                </tr>
-              )}
-              {!isLoading && !error && rows.length === 0 && (
-                <tr>
-                  <td className="px-6 py-6 text-sm text-muted-foreground" colSpan={7}>
-                    No coupons found.
-                  </td>
-                </tr>
-              )}
-              {!isLoading && !error && rows.map((coupon) => (
+              <TableState columns={7} isLoading={isLoading} error={error} isEmpty={rows.length === 0} empty="No coupons found." onRetry={reload} />
+              {rows.map((coupon) => (
                 <tr key={coupon.id} className="border-b border-border hover:bg-muted/30 transition">
                   <td className="px-6 py-4 text-sm font-semibold text-foreground">{coupon.code}</td>
                   <td className="px-6 py-4 text-sm text-muted-foreground">{coupon.typeLabel}</td>
@@ -136,8 +100,8 @@ export default function CouponsPage() {
                     <Badge
                       className={
                         String(coupon.statusLabel).toLowerCase() === 'active'
-                          ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
-                          : 'bg-gray-50 text-gray-700 dark:bg-gray-900/20 dark:text-gray-400'
+                          ? 'tone-success'
+                          : 'tone-neutral'
                       }
                     >
                       {String(coupon.statusLabel)}

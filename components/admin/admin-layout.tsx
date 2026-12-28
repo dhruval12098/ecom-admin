@@ -10,8 +10,18 @@ import { cn } from '@/lib/utils';
 
 const SMALL_KEY = 'adminMenuSmall';
 
+/** Scrolling over a number field scrolls the page. Without this the browser changes the number, such as a price. */
+const useSafeNumbers = () => useEffect(() => {
+  const onWheel = ({ target }: WheelEvent) => {
+    if (target instanceof HTMLInputElement && target.type === 'number' && target === document.activeElement) target.blur();
+  };
+  document.addEventListener('wheel', onWheel, { passive: true, capture: true });
+  return () => document.removeEventListener('wheel', onWheel, { capture: true });
+}, []);
+
 /** The menu and top bar around every page. Waits until it is known that someone is logged in. */
 export function AdminLayout({ children }: { children: ReactNode }) {
+  // Someone who logged in before sees the page at once. The backend checks every request anyway, and an ended login goes to the login page.
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const router = useRouter();
 
@@ -24,6 +34,7 @@ export function AdminLayout({ children }: { children: ReactNode }) {
         router.replace('/admin/login');
         return;
       }
+      if (localStorage.getItem('admin_role')) setIsLoggedIn(true);
       try {
         // When the login has ended, apiFetch goes to the login page by itself.
         const response = await apiFetch(`${API_BASE_URL}/api/admin-auth/me`);
@@ -63,6 +74,7 @@ function Frame({ children }: { children: ReactNode }) {
   const isOwner = useIsOwner();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isSmall, setIsSmall] = useState(() => localStorage.getItem(SMALL_KEY) === '1');
+  useSafeNumbers();
   const openMenu = useCallback(() => setIsMenuOpen(true), []);
   const closeMenu = useCallback(() => setIsMenuOpen(false), []);
   const toggleSmall = useCallback(() => setIsSmall((small) => !small), []);

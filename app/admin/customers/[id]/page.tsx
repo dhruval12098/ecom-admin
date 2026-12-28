@@ -77,7 +77,7 @@ export default function CustomerDetailsPage() {
             </Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">{customer?.full_name || 'Customer'}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">{customer?.full_name || 'Customer'}</h1>
             <p className="text-muted-foreground text-sm mt-1">Customer profile and history</p>
           </div>
         </div>
@@ -114,7 +114,7 @@ export default function CustomerDetailsPage() {
                   </div>
                   <div>
                     <p className="text-xs font-medium text-muted-foreground">Status</p>
-                    <Badge className="mt-1 bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400">
+                    <Badge className="mt-1 tone-success">
                       Active
                     </Badge>
                   </div>

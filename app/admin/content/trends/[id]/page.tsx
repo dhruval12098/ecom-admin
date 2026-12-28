@@ -146,7 +146,7 @@ export default function EditTrendPage() {
           </Link>
         </Button>
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Edit Trend</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Edit Trend</h1>
           <p className="text-muted-foreground text-sm mt-1">Update trend content and link.</p>
         </div>
       </div>

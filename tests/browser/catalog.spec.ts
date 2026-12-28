@@ -1,4 +1,4 @@
-import { choose, confirm, expect, logIn, picture, practice, row, test, toast } from './helpers';
+import { choose, confirm, expect, logIn, nextStep, picture, practice, row, test, toast } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await practice.reset();
@@ -84,21 +84,25 @@ test('product: add with pictures and choices, change, delete', async ({ page }) 
   await page.getByLabel('Description').fill('Fresh leaves');
   await choose(page, 'Category', 'Food');
   await choose(page, 'Subcategory', 'Rice');
-  await page.getByLabel(/^Base Price/).fill('6.5');
-  await page.getByLabel('Stock Quantity').fill('12');
+  await nextStep(page);
   await page.locator('main input[type=file]').first().setInputFiles(picture());
   await toast(page, /uploaded/i);
-  await page.getByRole('button', { name: 'Add Image' }).click();
   await page.locator('main input[type=file]').last().setInputFiles(picture('second.png'));
   await expect.poll(async () => (await practice.files()).filter((file) => file.includes('gallery')).length).toBe(1);
-  await page.getByLabel(/This product has variants/).check();
+  await nextStep(page);
+  await page.getByLabel(/^Base Price/).fill('6.5');
+  await page.getByLabel('Stock Quantity').fill('12');
   for (const [name, price, stock] of [['100 g', '6.5', '5'], ['200 g', '12', '7']]) {
-    await page.getByLabel('Variant Name').fill(name);
-    await page.locator('#price').fill(price);
-    await page.locator('#stock').fill(stock);
     await page.getByRole('button', { name: 'Add Variant' }).click();
+    const box = page.getByRole('dialog');
+    await box.getByLabel('Variant Name').fill(name);
+    await box.getByLabel(/^Price/).fill(price);
+    await box.getByLabel('Stock').fill(stock);
+    await box.getByRole('button', { name: 'Add', exact: true }).click();
+    await expect(box).toHaveCount(0);
   }
   await expect(page.getByText('Added Variants (2)')).toBeVisible();
+  await nextStep(page);
   await page.getByRole('button', { name: 'Save Product' }).click();
   await toast(page, /created/i);
   await expect(page).toHaveURL(/\/admin\/products$/);
@@ -137,9 +141,23 @@ test('product: a missing field is told, nothing is saved', async ({ page }) => {
   await page.goto('/admin/products/add');
   await page.getByLabel('Product Name').fill('No price');
   const before = (await practice.rows('products')).length;
+  await page.getByRole('button', { name: 'Next' }).click();
+  await toast(page, 'Choose a subcategory');
+  await choose(page, 'Category', 'Food');
+  await choose(page, 'Subcategory', 'Rice');
+  for (const step of ['Pictures', 'Price & stock', 'Review & publish']) {
+    await nextStep(page);
+    await expect(page.locator('[aria-current=step]')).toContainText(step);
+  }
   await page.getByRole('button', { name: 'Save Product' }).click();
-  expect(await page.locator('main :invalid').count()).toBeGreaterThan(0);
+  await toast(page, 'still needs a price');
+  await expect(page.getByLabel(/^Base Price/)).toBeVisible();
   expect((await practice.rows('products')).length).toBe(before);
+
+  // Without a price it can be kept as a draft, from any step.
+  await page.getByRole('button', { name: 'Save as draft' }).click();
+  await toast(page, /created/i);
+  expect(await newest('products')).toMatchObject({ name: 'No price', status: 'inactive' });
 });
 
 test('product: a failed save tells why and keeps what was typed', async ({ page, allow }) => {
@@ -152,6 +170,58 @@ test('product: a failed save tells why and keeps what was typed', async ({ page,
   await page.getByRole('button', { name: 'Update Product' }).first().click();
   await toast(page, 'The database is resting');
   await expect(page.getByLabel('Product Name')).toHaveValue('Typed text');
+});
+
+test('product: scrolling over a number does not change it, and a variant window keeps what was typed', async ({ page }) => {
+  await page.goto('/admin/products/add');
+  await page.getByLabel('Product Name').fill('Steady');
+  await choose(page, 'Category', 'Food');
+  await choose(page, 'Subcategory', 'Rice');
+  await nextStep(page);
+  await nextStep(page);
+  const price = page.getByLabel(/^Base Price/);
+  await price.fill('6.5');
+  await price.hover();
+  await page.mouse.wheel(0, 300);
+  await page.mouse.wheel(0, -300);
+  await expect(price).toHaveValue('6.5');
+
+  await page.getByRole('button', { name: 'Add Variant' }).click();
+  const box = page.getByRole('dialog');
+  await box.getByLabel('Variant Name').fill('1 kg');
+  await page.mouse.click(5, 5);
+  await expect(box.getByLabel('Variant Name')).toHaveValue('1 kg');
+  // Without a price nothing is added.
+  await box.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(box).toBeVisible();
+  await box.getByLabel(/^Price/).fill('9');
+  await box.getByLabel('Stock').fill('3');
+  await box.getByLabel('Stock').press('Enter');
+  await expect(page.locator('main tbody')).toContainText('1 kg');
+  await expect(page.locator('[aria-current=step]')).toContainText('Price & stock');
+  await page.locator('main tbody').getByRole('button', { name: 'Delete' }).click();
+  await confirm(page, 'Delete');
+  await expect(price).toHaveValue('6.5');
+});
+
+test('products: publish one from the menu and more at once, a product without a price stays a draft', async ({ page }) => {
+  const list = await practice.rows('products');
+  const [one, two, free] = list.slice(-3);
+  await practice.sql(`update products set status = 'inactive' where id in (${one.id}, ${two.id}, ${free.id}); update products set price = 0 where id = ${free.id}`);
+  const stateOf = async (id: number) => (await practice.row('products', id))?.status;
+  await page.goto('/admin/products');
+  await page.getByRole('button', { name: /^Draft/ }).click();
+  await expect(row(page, one.name)).toBeVisible();
+  await page.getByRole('button', { name: `More for ${one.name}` }).click();
+  await page.getByRole('menuitem', { name: 'Publish' }).click();
+  await expect.poll(() => stateOf(one.id)).toBe('active');
+  await expect(row(page, one.name)).toHaveCount(0);
+
+  for (const { name } of [two, free]) await row(page, name).getByRole('checkbox').click();
+  await page.getByRole('button', { name: 'Publish', exact: true }).click();
+  await confirm(page, /Publish/);
+  await expect.poll(() => stateOf(two.id)).toBe('active');
+  expect(await stateOf(free.id)).toBe('inactive');
 });
 
 test('products: paging and search', async ({ page }) => {
@@ -177,6 +247,34 @@ test('stock: change the number, see what is promised to open orders', async ({ p
   const promised = Number((await row(page, 'Rice').first().getByRole('cell').nth(2).innerText()).split(' ')[0]);
   const items = await practice.rows('order_items');
   expect(promised).toBe(items.filter((item) => item.product_id === 1 && item.product_type === 'normal').reduce((sum, item) => sum + item.quantity, 0));
+});
+
+test('stock: many products get the same number at once, from Inventory and from Products', async ({ page }) => {
+  const before = await practice.rows('products');
+  await page.goto('/admin/inventory');
+  await page.getByLabel('Select this page').click();
+  await page.getByRole('button', { name: 'Change stock' }).click();
+  await page.getByLabel('New stock').fill('23');
+  await page.getByRole('button', { name: 'Save stock' }).click();
+  await toast(page, /Stock saved/);
+  await expect(page.getByRole('region', { name: 'Chosen products' })).toHaveCount(0);
+  const changed = (await practice.rows('products')).filter((product) => product.stock_quantity === 23);
+  expect(changed.length).toBe(Math.min(35, before.length));
+  const all = new Set(changed.map(({ id }) => id));
+  for (const variant of await practice.rows('product_variants')) expect(variant.stock_quantity === 23).toBe(all.has(variant.product_id));
+
+  // Cancel changes nothing.
+  await page.goto('/admin/products');
+  await page.locator('main tbody').getByRole('checkbox').first().click();
+  await page.getByRole('button', { name: 'Change stock' }).click();
+  await page.getByLabel('New stock').fill('77');
+  await page.getByRole('button', { name: 'Cancel' }).last().click();
+  expect((await practice.rows('products')).filter((product) => product.stock_quantity === 77)).toHaveLength(0);
+  await page.getByRole('button', { name: 'Change stock' }).click();
+  await page.getByLabel('New stock').fill('8881');
+  await page.keyboard.press('Enter');
+  await toast(page, /Stock saved/);
+  expect((await practice.rows('products')).filter((product) => product.stock_quantity === 8881)).toHaveLength(1);
 });
 
 test('special category: add with a label, change, delete', async ({ page }) => {

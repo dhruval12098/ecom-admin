@@ -1,10 +1,12 @@
 'use client';
 
+import { TableState } from '@/components/admin/table-state';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { useApi, useSettled } from '@/lib/use-api';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Search } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { useEffect, useState } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -37,11 +39,6 @@ function OrderList() {
   }
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const [orders, setOrders] = useState<any[]>([]);
-  const [isLoadingOrders, setIsLoadingOrders] = useState(true);
-  const [ordersError, setOrdersError] = useState<string | null>(null);
-  const [total, setTotal] = useState(0);
-  const newest = useRef(0);
   const [activeTab, setActiveTab] = useState<'all' | 'cod'>('all');
   const [isDeleting, setIsDeleting] = useState<number | null>(null);
   const { toast } = useToast();
@@ -52,43 +49,13 @@ function OrderList() {
     window.dispatchEvent(new Event('admin-orders-seen-updated'));
   }, []);
 
-  const loadOrders = useCallback(async () => {
-    const turn = ++newest.current;
-    setIsLoadingOrders(true);
-    try {
-      const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
-      if (search.trim()) query.set('search', search.trim());
-      if (statusFilter !== 'all') query.set('status', statusFilter);
-      if (activeTab === 'cod') query.set('method', 'cod');
-      const response = await apiFetch(`${API_BASE_URL}/api/orders?${query}`);
-      const result = await response.json();
-      // An older question can be answered later than a newer one.
-      if (turn !== newest.current) return;
-      if (!result.success) throw new Error(result.error || 'Failed to load orders');
-      setOrders(result.data);
-      setTotal(result.total);
-      setOrdersError(null);
-    } catch (err: any) {
-      if (turn === newest.current) setOrdersError(err?.message || 'Failed to load orders');
-    } finally {
-      if (turn === newest.current) setIsLoadingOrders(false);
-    }
-  }, [page, search, statusFilter, activeTab]);
-
-  useEffect(() => {
-    // While typing, only the last text is searched.
-    const timer = setTimeout(loadOrders, search ? 250 : 0);
-    return () => clearTimeout(timer);
-  }, [loadOrders, search]);
-
-  const statusColors: Record<string, string> = {
-    'Pending': 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400',
-    'Confirmed': 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
-    'Preparing': 'bg-purple-50 text-purple-700 dark:bg-purple-900/20 dark:text-purple-400',
-    'Out for Delivery': 'bg-orange-50 text-orange-700 dark:bg-orange-900/20 dark:text-orange-400',
-    'Delivered': 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400',
-    'Cancelled': 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400',
-  };
+  const settledSearch = useSettled(search.trim());
+  const query = new URLSearchParams({ page: String(page), pageSize: String(PAGE_SIZE) });
+  if (settledSearch) query.set('search', settledSearch);
+  if (statusFilter !== 'all') query.set('status', statusFilter);
+  if (activeTab === 'cod') query.set('method', 'cod');
+  const { data: orders = [], result, error, isLoading, reload } = useApi<any[]>(`/api/orders?${query}`);
+  const total = result?.total || 0;
 
   const normalizeStatus = (status: string) => {
     if (!status) return 'Pending';
@@ -119,7 +86,7 @@ function OrderList() {
       const result = await response.json();
       if (!result.success) throw new Error(result.error || 'Failed to delete');
       if (orders.length === 1 && page > 1) setPage(page - 1);
-      else await loadOrders();
+      else await reload();
       toast({
         title: 'COD order deleted',
         description: `Order #${orderId} removed successfully.`
@@ -140,7 +107,7 @@ function OrderList() {
         <div className="space-y-4">
           {/* Header */}
           <div>
-            <h1 className="text-2xl font-semibold text-foreground">Orders</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Orders</h1>
             <p className="text-muted-foreground text-xs mt-1">Manage all customer orders</p>
           </div>
 
@@ -154,7 +121,7 @@ function OrderList() {
                 aria-label="Search orders"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
-                className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border text-xs focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               />
             </div>
             <Select value={statusFilter} onValueChange={(value) => { setStatusFilter(value); setPage(1); }}>
@@ -177,20 +144,17 @@ function OrderList() {
           <Tabs value={activeTab} onValueChange={(v) => {
               setActiveTab(v as 'all' | 'cod');
               setPage(1);
-              // The delete button is for cash orders only, so rows of the other list may not stay for a moment.
-              setOrders([]);
-              setIsLoadingOrders(true);
             }}>
             <TabsList className="bg-transparent p-0 gap-2">
               <TabsTrigger
                 value="all"
-                className="data-[state=active]:bg-[#266000] data-[state=active]:text-white"
+                className="data-[state=active]:bg-secondary data-[state=active]:shadow-none text-muted-foreground data-[state=active]:text-foreground"
               >
                 All Orders
               </TabsTrigger>
               <TabsTrigger
                 value="cod"
-                className="data-[state=active]:bg-[#266000] data-[state=active]:text-white"
+                className="data-[state=active]:bg-secondary data-[state=active]:shadow-none text-muted-foreground data-[state=active]:text-foreground"
               >
                 COD Orders
               </TabsTrigger>
@@ -198,9 +162,9 @@ function OrderList() {
             <TabsContent value={activeTab}>
               <div className="bg-card border border-border rounded-lg overflow-hidden shadow-sm">
                 <div className="overflow-x-auto">
-                  <table className="w-full text-[11px]">
+                  <table className="w-full text-[13px]">
                     <thead>
-                      <tr className="border-b border-border bg-muted/30">
+                      <tr className="border-b border-border bg-muted">
                         <th className="px-4 py-2 text-left font-semibold text-foreground">Order ID</th>
                         <th className="px-4 py-2 text-left font-semibold text-foreground">Customer</th>
                         <th className="px-4 py-2 text-left font-semibold text-foreground">Amount</th>
@@ -212,46 +176,17 @@ function OrderList() {
                       </tr>
                     </thead>
                     <tbody>
-                      {isLoadingOrders && orders.length === 0 && (
-                        <tr>
-                          <td className="px-4 py-4 text-[11px] text-muted-foreground" colSpan={8}>
-                            Loading orders...
-                          </td>
-                        </tr>
-                      )}
-                      {!isLoadingOrders && ordersError && (
-                        <tr>
-                          <td className="px-4 py-4 text-[11px] text-destructive" colSpan={8}>
-                            {ordersError}
-                          </td>
-                        </tr>
-                      )}
-                      {!isLoadingOrders && !ordersError && orders.length === 0 && (
-                        <tr>
-                          <td className="px-4 py-4 text-[11px] text-muted-foreground" colSpan={8}>
-                            {activeTab === 'cod' ? 'No COD orders found.' : 'No orders found.'}
-                          </td>
-                        </tr>
-                      )}
-                      {!ordersError && orders.map((order) => (
-                        <tr key={order.id} className="border-b border-border hover:bg-muted/30">
+                      <TableState columns={8} isLoading={isLoading} error={error} isEmpty={orders.length === 0} empty={activeTab === 'cod' ? 'No COD orders found.' : 'No orders found.'} onRetry={reload} />
+                      {orders.map((order) => (
+                        <tr key={order.id} className="border-b border-border hover:bg-muted">
                           <td className="px-4 py-2 text-foreground whitespace-nowrap">{order.order_number || order.id}</td>
                           <td className="px-4 py-2 text-foreground">{order.customer_name || '-'}</td>
                           <td className="px-4 py-2 text-foreground whitespace-nowrap">{formatCurrency(Number(order.total_amount || 0))}</td>
                           <td className="px-4 py-2">
-                            {(() => {
-                              const label = normalizeStatus(String(order.status || 'Pending'));
-                              return (
-                                <Badge className={statusColors[label] || statusColors.Pending}>
-                                  {label}
-                                </Badge>
-                              );
-                            })()}
+                            <StatusBadge>{String(order.status || 'Pending')}</StatusBadge>
                           </td>
                           <td className="px-4 py-2">
-                            <Badge className={String(order.payment_status || '').toLowerCase() === 'paid' ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400' : 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'}>
-                              {normalizeStatus(String(order.payment_status || 'Pending'))}
-                            </Badge>
+                            <StatusBadge>{String(order.payment_status || 'Pending')}</StatusBadge>
                           </td>
                           <td className="px-4 py-2 text-foreground whitespace-nowrap">
                             {(() => {

@@ -1,11 +1,13 @@
 'use client';
 
+import { TableState } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Plus, Calendar, Clock } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { apiFetch } from '@/lib/api-client';
 import { showError } from '@/lib/show-error';
@@ -40,9 +42,11 @@ const deriveStatus = (status: string, startAt: string, endAt: string) => {
   return 'Scheduled';
 };
 
+const NONE: Schedule[] = [];
+
 export default function PricingPage() {
-  const [schedules, setSchedules] = useState<Schedule[]>([]);
-  const [specialProducts, setSpecialProducts] = useState<any[]>([]);
+  const { data: schedules = NONE, error, isLoading, reload, setData: setSchedules } = useApi<Schedule[]>('/api/scheduled-pricing');
+  const { data: specialProducts = [] } = useApi<any[]>('/api/special-products');
   const { toast } = useToast();
 
   const handleDelete = async (id: number) => {
@@ -62,36 +66,6 @@ export default function PricingPage() {
     }
   };
 
-  useEffect(() => {
-    const fetchSchedules = async () => {
-      try {
-        const response = await apiFetch(`${API_BASE_URL}/api/scheduled-pricing`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setSchedules(result.data);
-        }
-      } catch (error) {
-        showError('Could not load the price plans', error);
-      }
-    };
-    fetchSchedules();
-  }, []);
-
-  useEffect(() => {
-    const fetchSpecialProducts = async () => {
-      try {
-        const response = await apiFetch(`${API_BASE_URL}/api/special-products`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setSpecialProducts(result.data);
-        }
-      } catch (error) {
-        showError('Could not load the special products', error);
-      }
-    };
-    fetchSpecialProducts();
-  }, []);
-
   const counts = useMemo(() => {
     let active = 0;
     let scheduled = 0;
@@ -108,15 +82,15 @@ export default function PricingPage() {
   const getStatusColor = (status: string) => {
     switch (status) {
       case 'Active':
-        return 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400';
+        return 'tone-success';
       case 'Scheduled':
-        return 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400';
+        return 'tone-info';
       case 'Ended':
-        return 'bg-gray-50 text-gray-700 dark:bg-gray-900/20 dark:text-gray-400';
+        return 'tone-neutral';
       case 'Disabled':
-        return 'bg-gray-50 text-gray-700 dark:bg-gray-900/20 dark:text-gray-400';
+        return 'tone-neutral';
       default:
-        return 'bg-gray-50 text-gray-700 dark:bg-gray-900/20 dark:text-gray-400';
+        return 'tone-neutral';
     }
   };
 
@@ -125,7 +99,7 @@ export default function PricingPage() {
         {/* Header */}
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Scheduled Pricing</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Scheduled Pricing</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage time-based pricing and discounts</p>
           </div>
           <Button asChild>
@@ -140,32 +114,32 @@ export default function PricingPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="bg-card border border-border rounded-lg p-4">
             <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                <Calendar className="w-5 h-5 text-green-700 dark:text-green-400" />
+              <div className="p-2 bg-secondary text-foreground rounded-lg">
+                <Calendar className="w-5 h-5 text-primary" />
               </div>
               <p className="text-sm text-muted-foreground">Active Schedules</p>
             </div>
-            <p className="text-2xl font-bold text-foreground">{counts.active}</p>
+            <p className="text-2xl font-bold text-foreground">{isLoading ? '–' : counts.active}</p>
           </div>
 
           <div className="bg-card border border-border rounded-lg p-4">
             <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-                <Clock className="w-5 h-5 text-blue-700 dark:text-blue-400" />
+              <div className="p-2 bg-secondary text-foreground rounded-lg">
+                <Clock className="w-5 h-5 text-muted-foreground" />
               </div>
               <p className="text-sm text-muted-foreground">Scheduled</p>
             </div>
-            <p className="text-2xl font-bold text-foreground">{counts.scheduled}</p>
+            <p className="text-2xl font-bold text-foreground">{isLoading ? '–' : counts.scheduled}</p>
           </div>
 
           <div className="bg-card border border-border rounded-lg p-4">
             <div className="flex items-center gap-3 mb-2">
-              <div className="p-2 bg-gray-50 dark:bg-gray-900/20 rounded-lg">
-                <Calendar className="w-5 h-5 text-gray-600 dark:text-gray-400" />
+              <div className="p-2 bg-secondary text-foreground rounded-lg">
+                <Calendar className="w-5 h-5 text-muted-foreground" />
               </div>
               <p className="text-sm text-muted-foreground">Completed</p>
             </div>
-            <p className="text-2xl font-bold text-foreground">{counts.ended}</p>
+            <p className="text-2xl font-bold text-foreground">{isLoading ? '–' : counts.ended}</p>
           </div>
         </div>
 
@@ -186,6 +160,7 @@ export default function PricingPage() {
                 </tr>
               </thead>
               <tbody>
+                <TableState columns={8} isLoading={isLoading} error={error} isEmpty={schedules.length === 0} empty="No price plans yet." onRetry={reload} />
                 {schedules.map((item) => {
                   const status = deriveStatus(item.status, item.start_at, item.end_at);
                   const discount = item.discount_percent !== null
@@ -203,7 +178,7 @@ export default function PricingPage() {
                       <td className="px-6 py-4 text-sm font-medium text-foreground">
                         {displayName}
                         {isSpecial && (
-                          <span className="ml-2 inline-flex items-center rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700">
+                          <span className="ml-2 inline-flex items-center rounded-full tone-warning px-2 py-0.5 text-[10px] font-semibold">
                             Special
                           </span>
                         )}
@@ -215,7 +190,7 @@ export default function PricingPage() {
                         <div>{new Date(item.start_at).toLocaleString()}</div>
                         <div className="text-xs text-muted-foreground">to {new Date(item.end_at).toLocaleString()}</div>
                       </td>
-                      <td className="px-6 py-4 text-sm font-semibold text-foreground text-green-700 dark:text-green-400">{discount}</td>
+                      <td className="px-6 py-4 text-sm font-semibold text-foreground text-primary">{discount}</td>
                       <td className="px-6 py-4 text-sm">
                         <Badge className={getStatusColor(status)}>{status}</Badge>
                       </td>

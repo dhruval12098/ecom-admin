@@ -259,7 +259,7 @@ export default function FoundersPage() {
                 Back to About
               </Link>
             </Button>
-            <h1 className="text-3xl font-bold text-foreground">Manage Founders</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Manage Founders</h1>
             <p className="text-muted-foreground mt-1">Add, edit, or remove founder profiles.</p>
           </div>
           <Button onClick={() => setIsAddingNew(true)} className="gap-2">

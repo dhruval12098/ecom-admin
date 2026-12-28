@@ -316,7 +316,7 @@ export default function LeadershipPage() {
                         disabled={uploadingImageId === leader.id}
                       />
                       {uploadingImageId === leader.id && <p className="text-sm text-muted-foreground">Uploading...</p>}
-                      {uploadError && uploadingImageId === leader.id && <p className="text-sm text-red-700">{uploadError}</p>}
+                      {uploadError && uploadingImageId === leader.id && <p className="text-sm text-destructive">{uploadError}</p>}
                     </div>
                     <div className="flex justify-end gap-2">
                       <Button variant="outline" onClick={() => setEditingLeaderId(null)}>Cancel</Button>
@@ -395,7 +395,7 @@ export default function LeadershipPage() {
                       disabled={uploadingImageId === 'new'}
                     />
                     {uploadingImageId === 'new' && <p className="text-sm text-muted-foreground">Uploading...</p>}
-                    {uploadError && uploadingImageId === 'new' && <p className="text-sm text-red-700">{uploadError}</p>}
+                    {uploadError && uploadingImageId === 'new' && <p className="text-sm text-destructive">{uploadError}</p>}
                   </div>
                   <div className="flex justify-end gap-2">
                     <Button variant="outline" onClick={() => setIsAddingNew(false)}>Cancel</Button>

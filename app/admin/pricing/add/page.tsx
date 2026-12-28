@@ -59,7 +59,7 @@ export default function AddPricingPage() {
   useEffect(() => {
     const fetchProducts = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/products`);
+        const response = await apiFetch(`${API_BASE_URL}/api/products/list`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setProducts(result.data);
@@ -204,7 +204,7 @@ export default function AddPricingPage() {
             </Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Add Pricing Schedule</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Add Pricing Schedule</h1>
             <p className="text-muted-foreground text-sm mt-1">Create a time-based price for a product</p>
           </div>
         </div>

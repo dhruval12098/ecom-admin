@@ -41,8 +41,13 @@ export const pressEverything = async (page: Page, open: () => Promise<void>, are
     const control = controls.nth(index);
     if (!await control.isVisible() || !await control.isEnabled()) continue;
     const name = await nameOf(control);
-    if (pressed.has(name)) continue;
-    pressed.add(name);
+    // A table has the same buttons in every row, named after the row: one of each is enough.
+    const kind = await control.evaluate((node) => {
+      const row = node.closest('tbody tr');
+      return row ? `row ${[...row.querySelectorAll('button, [role=button], [role=switch], [role=combobox], input')].indexOf(node)}` : '';
+    }) || name;
+    if (pressed.has(kind)) continue;
+    pressed.add(kind);
 
     const before = await look(page);
     const url = page.url();

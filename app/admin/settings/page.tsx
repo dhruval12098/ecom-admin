@@ -1,15 +1,16 @@
 'use client';
 
+import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
+import { AlertTriangle, Upload } from 'lucide-react';
+import { StatusBadge } from '@/components/admin/status-badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
+import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
-import { Building2, Upload, Truck, Receipt, Mail, Phone, ShieldCheck, AlertTriangle } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { cn } from '@/lib/utils';
 import { MyLogin } from '@/components/admin/my-login';
 import { TeamLogins } from '@/components/admin/team-logins';
 import { TwoStepLogin } from '@/components/admin/two-step-login';
@@ -20,27 +21,70 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 
-    const initialForm = {
-      storeName: 'Tulsi Indian Grocery Store',
-      storeEmail: 'contact@tulsiindiangrocerystore.com',
-    phone: '+91 98765 43210',
-    supportEmail: 'support@tulsiindiangrocerystore.com',
-    address: '221B Baker Street, London',
-    taxRate: '5',
-    currency: 'EUR',
-    vatNumber: '',
-    maintenanceEnabled: false,
-    maintenanceMessage: 'We are performing scheduled maintenance. Please check back soon.',
-    shippingNote: 'Standard delivery within 2-3 business days.',
-    homeHeroTextEnabled: false,
-    homeHeroH1Text: '',
-    logoUrl: '',
-    smtpEmail: '',
-    smtpPassword: '',
-    smtpHost: '',
-    smtpPort: '',
-    smtpSecure: false
+// Empty until the saved settings are read. Nothing is invented here, because what is shown can be saved.
+const initialForm = {
+  storeName: '', storeEmail: '', phone: '', supportEmail: '', address: '', taxRate: '', currency: 'EUR', vatNumber: '',
+  maintenanceEnabled: false, maintenanceMessage: '', shippingNote: '', homeHeroTextEnabled: false, homeHeroH1Text: '', logoUrl: '',
+  smtpEmail: '', smtpPassword: '', smtpHost: '', smtpPort: '', smtpSecure: false
 };
+
+type TextKey = { [Key in keyof typeof initialForm]: (typeof initialForm)[Key] extends string ? Key : never }[keyof typeof initialForm];
+
+const SECTIONS = [
+  ['store', 'Store'], ['logo', 'Logo'], ['tax', 'VAT and currency'], ['delivery', 'Delivery note'], ['homepage', 'Homepage headline'], ['email', 'Email'], ['logins', 'Logins'], ['maintenance', 'Maintenance mode']
+] as const;
+
+/** Jumps to a part of the page, and shows which part is in view. */
+function SectionLinks() {
+  const [current, setCurrent] = useState<string>(SECTIONS[0][0]);
+  useEffect(() => {
+    const seen = new IntersectionObserver((entries) => {
+      const top = entries.find((entry) => entry.isIntersecting);
+      if (top) setCurrent(top.target.id);
+    }, { rootMargin: '-20% 0px -65% 0px' });
+    for (const [id] of SECTIONS) {
+      const section = document.getElementById(id);
+      if (section) seen.observe(section);
+    }
+    return () => seen.disconnect();
+  }, []);
+  return (
+    <nav aria-label="Settings" className="sticky top-36 hidden lg:block">
+      <ul className="space-y-0.5 border-l border-border">
+        {SECTIONS.map(([id, name]) => (
+          <li key={id}>
+            <a href={`#${id}`} aria-current={current === id ? 'true' : undefined} className={cn('-ml-px block border-l-2 py-1.5 pl-3 text-[13px] transition-colors', current === id ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground')}>{name}</a>
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+function Section({ id, title, text, action, children }: { id: string; title: string; text: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <section id={id} className="scroll-mt-36 rounded-lg border border-border bg-card">
+      <div className="flex items-center justify-between gap-4 border-b border-border px-5 py-4">
+        <div>
+          <h2 className="text-sm font-semibold">{title}</h2>
+          <p className="mt-0.5 text-[13px] text-muted-foreground">{text}</p>
+        </div>
+        {action}
+      </div>
+      <div className="space-y-4 p-5">{children}</div>
+    </section>
+  );
+}
+
+function Row({ label, hint, children }: { label: string; hint?: string; children: (id: string) => ReactNode }) {
+  const id = useId();
+  return (
+    <div className="grid gap-1.5 sm:grid-cols-[180px_minmax(0,1fr)] sm:gap-4">
+      <label htmlFor={id} className="text-[13px] font-medium sm:pt-2">{label}</label>
+      <div className="flex min-h-9 flex-wrap items-center gap-3">{children(id)}{hint && <span className="text-xs text-muted-foreground">{hint}</span>}</div>
+    </div>
+  );
+}
 
 export default function SettingsPage() {
   return useIsOwner() ? <ShopSettings /> : <StaffSettings />;
@@ -50,7 +94,7 @@ function StaffSettings() {
   return (
     <div className="max-w-xl space-y-6">
       <div>
-        <h1 className="text-3xl font-semibold text-foreground">Settings</h1>
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">Settings</h1>
         <p className="text-muted-foreground text-sm mt-1">Only the shop owner can change the shop settings.</p>
       </div>
       <MyLogin />
@@ -70,7 +114,6 @@ function ShopSettings() {
   const [pendingMaintenanceValue, setPendingMaintenanceValue] = useState<
     boolean | null
   >(null);
-  const [showSmtpDetails, setShowSmtpDetails] = useState(true);
   const [isSavingSmtp, setIsSavingSmtp] = useState(false);
   const [isTestingSmtp, setIsTestingSmtp] = useState(false);
   const isDirty = useMemo(
@@ -80,7 +123,7 @@ function ShopSettings() {
 
   const initials = useMemo(() => {
     const parts = form.storeName.trim().split(' ').filter(Boolean);
-    if (parts.length === 0) return 'FH';
+    if (parts.length === 0) return 'T';
     if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
     return (parts[0][0] + parts[1][0]).toUpperCase();
   }, [form.storeName]);
@@ -326,150 +369,66 @@ function ShopSettings() {
     }
   };
 
+  const text = (key: TextKey, label: string, more: React.ComponentProps<'input'> = {}) => (
+    <Row label={label}>
+      {(id) => <Input id={id} value={form[key]} onChange={(event) => handleChange(key, event.target.value)} disabled={isLoading} {...more} />}
+    </Row>
+  );
+  const locked = isLoading || !isEditingStoreInfo;
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-3xl font-semibold text-foreground">Settings</h1>
-          <p className="text-muted-foreground text-sm mt-1">Configure your store, billing, and operational preferences</p>
-        </div>
+    <div className="mx-auto max-w-5xl">
+      <div className="sticky top-16 z-20 -mx-4 -mt-4 mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background px-4 py-3 sm:-mx-6 sm:-mt-6 sm:px-6">
+        <h1 className="text-lg font-semibold tracking-tight text-foreground">Settings</h1>
         <div className="flex items-center gap-2">
-          <Button variant="outline" onClick={handleReset} disabled={!isDirty || isLoading}>
-            Reset
-          </Button>
-          <Button onClick={() => handleSave()} disabled={!isDirty || isLoading}>
-            Save Changes
-          </Button>
+          {isDirty && <span className="mr-1 text-[13px] text-muted-foreground">Not saved yet</span>}
+          <Button variant="outline" onClick={handleReset} disabled={!isDirty || isLoading}>Reset</Button>
+          <Button onClick={() => handleSave()} disabled={!isDirty || isLoading}>Save Changes</Button>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-[1fr_320px] gap-6">
-        {/* Main Column */}
-        <div className="space-y-6">
-          <Card>
-              <CardHeader className="flex flex-row items-start justify-between gap-4">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Building2 className="h-5 w-5 text-primary" />
-                    Store Information
-                  </CardTitle>
-                  <CardDescription>Core contact details shown on invoices and customer emails.</CardDescription>
-                </div>
-                <div className="flex items-center gap-2">
-                  {!isEditingStoreInfo ? (
-                    <Button variant="outline" onClick={() => setIsEditingStoreInfo(true)} disabled={isLoading}>
-                      Edit
-                    </Button>
-                  ) : (
-                    <>
-                      <Button variant="outline" onClick={() => {
-                        setForm(initialValues);
-                        setIsEditingStoreInfo(false);
-                      }} disabled={isLoading}>
-                        Cancel
-                      </Button>
-                      <Button onClick={handleStoreInfoSave} disabled={!isDirty || isLoading}>
-                        Save
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </CardHeader>
-              <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="store-name" className="block text-sm font-medium text-foreground mb-2">Store Name</label>
-                  <Input id="store-name"
-                    value={form.storeName ?? ''}
-                    onChange={(e) => handleChange('storeName', e.target.value)}
-                      placeholder="Tulsi Indian Grocery Store"
-                    disabled={isLoading || !isEditingStoreInfo}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="store-email" className="block text-sm font-medium text-foreground mb-2">Store Email</label>
-                  <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input id="store-email"
-                      value={form.storeEmail ?? ''}
-                      onChange={(e) => handleChange('storeEmail', e.target.value)}
-                      type="email"
-                        placeholder="contact@tulsiindiangrocerystore.com"
-                      className="pl-9"
-                      disabled={isLoading || !isEditingStoreInfo}
-                    />
-                  </div>
-                </div>
-                <div>
-                  <label htmlFor="support-email" className="block text-sm font-medium text-foreground mb-2">Support Email</label>
-                  <Input id="support-email"
-                    value={form.supportEmail ?? ''}
-                    onChange={(e) => handleChange('supportEmail', e.target.value)}
-                    type="email"
-                    placeholder="support@tulsiindiangrocerystore.com"
-                    disabled={isLoading || !isEditingStoreInfo}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="contact-number" className="block text-sm font-medium text-foreground mb-2">Contact Number</label>
-                  <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input id="contact-number"
-                      value={form.phone ?? ''}
-                      onChange={(e) => handleChange('phone', e.target.value)}
-                      placeholder="+91 98765 43210"
-                      className="pl-9"
-                      disabled={isLoading || !isEditingStoreInfo}
-                    />
-                  </div>
-                </div>
-                <div className="md:col-span-2">
-                  <label htmlFor="store-address" className="block text-sm font-medium text-foreground mb-2">Store Address</label>
-                  <Textarea id="store-address"
-                    value={form.address ?? ''}
-                    onChange={(e) => handleChange('address', e.target.value)}
-                    rows={3}
-                    placeholder="Street, City, Country"
-                    disabled={isLoading || !isEditingStoreInfo}
-                  />
-                </div>
-              </CardContent>
-            </Card>
+      <div className="grid items-start gap-8 lg:grid-cols-[180px_minmax(0,1fr)]">
+        <SectionLinks />
+        <div className="min-w-0 space-y-6">
+          <Section
+            id="store" title="Store" text="Shown on invoices, in emails and on the contact page."
+            action={isEditingStoreInfo ? (
+              <div className="flex gap-2">
+                <Button size="sm" variant="outline" onClick={() => { setForm(initialValues); setIsEditingStoreInfo(false); }} disabled={isLoading}>Cancel</Button>
+                <Button size="sm" onClick={handleStoreInfoSave} disabled={!isDirty || isLoading}>Save</Button>
+              </div>
+            ) : <Button size="sm" variant="outline" onClick={() => setIsEditingStoreInfo(true)} disabled={isLoading}>Edit</Button>}
+          >
+            {text('storeName', 'Store Name', { disabled: locked })}
+            {text('storeEmail', 'Store Email', { type: 'email', disabled: locked })}
+            {text('supportEmail', 'Support Email', { type: 'email', disabled: locked })}
+            {text('phone', 'Contact Number', { type: 'tel', disabled: locked })}
+            <Row label="Store Address">{(id) => <Textarea id={id} rows={3} value={form.address} onChange={(event) => handleChange('address', event.target.value)} disabled={locked} />}</Row>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Receipt className="h-5 w-5 text-primary" />
-                Tax & Currency
-              </CardTitle>
-              <CardDescription>Pricing defaults used across checkout and invoices.</CardDescription>
-            </CardHeader>
-            <CardContent className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="gst-tax-rate" className="block text-sm font-medium text-foreground mb-2">GST Tax Rate (%)</label>
-                <Input id="gst-tax-rate"
-                  value={form.taxRate}
-                  onChange={(e) => handleChange('taxRate', e.target.value)}
-                  type="number"
-                  placeholder="5"
-                  disabled={isLoading}
-                />
+          <Section id="logo" title="Logo" text="Shown in the shop and on invoices.">
+            <div className="flex flex-wrap items-center gap-4">
+              <div className="flex size-16 items-center justify-center overflow-hidden rounded-lg border border-border bg-white text-lg font-semibold text-zinc-900">
+                {form.logoUrl ? <img src={form.logoUrl} alt="Store logo" className="size-full object-contain" /> : initials}
               </div>
               <div>
-                <label htmlFor="store-vat-number" className="block text-sm font-medium text-foreground mb-2">Store VAT Number</label>
-                <Input id="store-vat-number"
-                  value={form.vatNumber ?? ''}
-                  onChange={(e) => handleChange('vatNumber', e.target.value)}
-                  placeholder="BE1025098473"
-                  disabled={isLoading}
-                />
+                <label className="inline-flex h-9 cursor-pointer items-center gap-2 rounded-md border border-input px-4 text-sm font-medium hover:bg-secondary has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring">
+                  <Upload className="size-4" aria-hidden />
+                  {isUploadingLogo ? 'Uploading...' : 'Upload new logo'}
+                  <input type="file" className="sr-only" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={isLoading || isUploadingLogo} onChange={handleLogoUpload} />
+                </label>
+                <p className="mt-1.5 text-xs text-muted-foreground">PNG or WebP, 512 × 512, up to 2 MB. Saved at once.</p>
               </div>
-              <div>
-                <label htmlFor="default-currency" className="block text-sm font-medium text-foreground mb-2">Default Currency</label>
-                <Select value={form.currency} onValueChange={(value) => handleChange('currency', value)}>
-                  <SelectTrigger id="default-currency">
-                    <SelectValue placeholder="Select currency" />
-                  </SelectTrigger>
+            </div>
+          </Section>
+
+          <Section id="tax" title="VAT and currency" text="Used at checkout and on invoices.">
+            {text('taxRate', 'VAT / Tax Rate (%)', { type: 'number', min: 0, max: 100, step: 'any' })}
+            {text('vatNumber', 'Store VAT Number', { placeholder: 'BE0123456789' })}
+            <Row label="Default Currency">
+              {(id) => (
+                <Select value={form.currency} onValueChange={(value) => value && handleChange('currency', value)}>
+                  <SelectTrigger id={id} className="w-full"><SelectValue placeholder="Select currency" /></SelectTrigger>
                   <SelectContent>
                     <SelectItem value="EUR">Euro (€)</SelectItem>
                     <SelectItem value="USD">US Dollar ($)</SelectItem>
@@ -477,213 +436,50 @@ function ShopSettings() {
                     <SelectItem value="INR">Indian Rupee (₹)</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-            </CardContent>
-          </Card>
+              )}
+            </Row>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Truck className="h-5 w-5 text-primary" />
-                Shipping Notes
-              </CardTitle>
-              <CardDescription>Displayed on the checkout confirmation and receipts.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Textarea
-                value={form.shippingNote}
-                onChange={(e) => handleChange('shippingNote', e.target.value)}
-                rows={3}
-                placeholder="Add delivery expectations or internal notes..."
-                disabled={isLoading}
-              />
-            </CardContent>
-          </Card>
+          <Section id="delivery" title="Delivery note" text="Shown after ordering and on receipts.">
+            <Row label="Note">{(id) => <Textarea id={id} rows={3} value={form.shippingNote} onChange={(event) => handleChange('shippingNote', event.target.value)} disabled={isLoading} />}</Row>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Receipt className="h-5 w-5 text-primary" />
-                Home Hero Text (H1)
-              </CardTitle>
-              <CardDescription>Optional headline shown above the homepage hero slider.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between rounded-lg border border-border p-4">
-                <div>
-                  <p className="font-medium text-foreground">Show hero headline</p>
-                  <p className="text-sm text-muted-foreground">Toggles the H1 text on the homepage.</p>
-                </div>
-                <Switch
-                  aria-label="Show hero headline"
-                  checked={form.homeHeroTextEnabled}
-                  onCheckedChange={handleHomeHeroToggle}
-                  disabled={isLoading}
-                />
-              </div>
-              <div>
-                <label htmlFor="headline-text" className="block text-sm font-medium text-foreground mb-2">Headline text</label>
-                <Textarea id="headline-text"
-                  value={form.homeHeroH1Text}
-                  onChange={(e) => handleChange('homeHeroH1Text', e.target.value)}
-                  rows={2}
-                  placeholder="Type the homepage headline..."
-                  disabled={isLoading || !form.homeHeroTextEnabled}
-                />
-              </div>
-            </CardContent>
-          </Card>
+          <Section id="homepage" title="Homepage headline" text="A line of text above the big pictures.">
+            <Row label="Show hero headline" hint="Saved at once.">
+              {(id) => <Switch id={id} checked={form.homeHeroTextEnabled} onCheckedChange={handleHomeHeroToggle} disabled={isLoading} />}
+            </Row>
+            <Row label="Headline text">{(id) => <Textarea id={id} rows={2} value={form.homeHeroH1Text} onChange={(event) => handleChange('homeHeroH1Text', event.target.value)} disabled={isLoading || !form.homeHeroTextEnabled} />}</Row>
+          </Section>
 
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <ShieldCheck className="h-5 w-5 text-primary" />
-                Maintenance Mode
-              </CardTitle>
-              <CardDescription>Temporarily take your storefront offline for updates.</CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-4">
-              <div className="flex items-center justify-between rounded-lg border border-border p-4">
-                <div>
-                  <p className="font-medium text-foreground">Enable maintenance mode</p>
-                  <p className="text-sm text-muted-foreground">Customers will see a maintenance message.</p>
-                </div>
-                <Switch
-                  aria-label="Enable maintenance mode"
-                  checked={form.maintenanceEnabled}
-                  onCheckedChange={(checked) => handleMaintenanceToggle(checked)}
-                  disabled={isLoading}
-                />
-              </div>
-              <div>
-                <label htmlFor="maintenance-message" className="block text-sm font-medium text-foreground mb-2">Maintenance message</label>
-                <Textarea id="maintenance-message"
-                  value={form.maintenanceMessage}
-                  onChange={(e) => handleChange('maintenanceMessage', e.target.value)}
-                  rows={3}
-                  placeholder="Add a friendly message for customers"
-                  disabled={isLoading}
-                />
-              </div>
-            </CardContent>
-          </Card>
-        </div>
+          <Section id="email" title="Email" text="The mail server that sends order emails.">
+            {text('smtpEmail', 'SMTP Email', { type: 'email' })}
+            {text('smtpPassword', 'SMTP Password', { type: 'password', autoComplete: 'new-password', placeholder: 'Leave empty to keep the saved one' })}
+            {text('smtpHost', 'SMTP Host')}
+            {text('smtpPort', 'SMTP Port', { type: 'number' })}
+            <Row label="Use secure SMTP (SSL/TLS)">{(id) => <Switch id={id} checked={form.smtpSecure} onCheckedChange={(checked) => handleChange('smtpSecure', checked)} disabled={isLoading} />}</Row>
+            <div className="flex flex-wrap gap-2 sm:pl-[calc(180px+1rem)]">
+              <Button variant="outline" onClick={handleSmtpSave} disabled={isLoading || isSavingSmtp || isTestingSmtp}>{isSavingSmtp ? 'Saving SMTP...' : 'Save SMTP'}</Button>
+              <Button variant="outline" onClick={handleSmtpTest} disabled={isLoading || isSavingSmtp || isTestingSmtp}>{isTestingSmtp ? 'Sending Test...' : 'Test SMTP'}</Button>
+            </div>
+          </Section>
 
-        {/* Right Column */}
-        <div className="space-y-6">
-          <Card>
-            <CardHeader>
-              <CardTitle>Brand Assets</CardTitle>
-              <CardDescription>Upload logo or adjust brand mark.</CardDescription>
-            </CardHeader>
-              <CardContent className="space-y-4">
-              <div className="flex items-center gap-4 rounded-lg border border-border p-4">
-                <div className="h-14 w-14 rounded-lg bg-primary text-primary-foreground flex items-center justify-center text-lg font-semibold overflow-hidden">
-                  {form.logoUrl ? (
-                    <img src={form.logoUrl} alt="Store logo" className="h-full w-full object-cover" />
-                  ) : (
-                    initials
-                  )}
-                </div>
-                <div>
-                  <p className="text-sm font-medium text-foreground">Current Logo</p>
-                  <p className="text-xs text-muted-foreground">PNG or SVG, 512x512 recommended</p>
-                </div>
-              </div>
-              <label className="flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-dashed border-border p-4 text-sm font-medium text-foreground hover:bg-muted/50">
-                <Upload className="h-4 w-4" />
-                {isUploadingLogo ? 'Uploading...' : 'Upload new logo'}
-                <input type="file" className="hidden" accept="image/jpeg,image/png,image/webp,image/gif,image/avif" disabled={isLoading || isUploadingLogo} onChange={handleLogoUpload} />
-              </label>
-              </CardContent>
-            </Card>
-
-          <Card>
-            <CardHeader className="pb-3">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <CardTitle className="flex items-center gap-2">
-                    <Mail className="h-5 w-5 text-primary" />
-                    SMTP Settings
-                  </CardTitle>
-                  <CardDescription>Email delivery configuration for store notifications.</CardDescription>
-                </div>
-                <Button variant="outline" onClick={() => setShowSmtpDetails((prev) => !prev)}>
-                  {showSmtpDetails ? 'Hide' : 'Show'}
-                </Button>
-              </div>
-            </CardHeader>
-            {showSmtpDetails && (
-              <CardContent className="space-y-4">
-                <div>
-                  <label htmlFor="smtp-email" className="block text-sm font-medium text-foreground mb-2">SMTP Email</label>
-                  <Input id="smtp-email"
-                    value={form.smtpEmail}
-                    onChange={(e) => handleChange('smtpEmail', e.target.value)}
-                    type="email"
-                    placeholder="info@tulsigrocery.be"
-                    disabled={isLoading}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="smtp-password" className="block text-sm font-medium text-foreground mb-2">SMTP Password</label>
-                  <Input id="smtp-password"
-                    value={form.smtpPassword}
-                    onChange={(e) => handleChange('smtpPassword', e.target.value)}
-                    type="password"
-                    placeholder="Leave empty to keep the saved password"
-                    disabled={isLoading}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="smtp-host" className="block text-sm font-medium text-foreground mb-2">SMTP Host</label>
-                  <Input id="smtp-host"
-                    value={form.smtpHost}
-                    onChange={(e) => handleChange('smtpHost', e.target.value)}
-                    placeholder="smtpout.secureserver.net"
-                    disabled={isLoading}
-                  />
-                </div>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label htmlFor="smtp-port" className="block text-sm font-medium text-foreground mb-2">SMTP Port</label>
-                    <Input id="smtp-port"
-                      value={form.smtpPort}
-                      onChange={(e) => handleChange('smtpPort', e.target.value)}
-                      type="number"
-                      placeholder="465"
-                      disabled={isLoading}
-                    />
-                  </div>
-                  <div className="flex items-end">
-                    <label className="flex items-center gap-3 rounded-md border border-border px-4 py-3 w-full">
-                      <Switch
-                        aria-label="Use secure SMTP"
-                        checked={Boolean(form.smtpSecure)}
-                        onCheckedChange={(checked) => handleChange('smtpSecure', checked)}
-                        disabled={isLoading}
-                      />
-                      <span className="text-sm font-medium text-foreground">Use secure SMTP (SSL/TLS)</span>
-                    </label>
-                  </div>
-                </div>
-                <div className="flex flex-wrap items-center gap-3 pt-2">
-                  <Button onClick={handleSmtpSave} disabled={isLoading || isSavingSmtp || isTestingSmtp}>
-                    {isSavingSmtp ? 'Saving SMTP...' : 'Save SMTP'}
-                  </Button>
-                  <Button variant="outline" onClick={handleSmtpTest} disabled={isLoading || isSavingSmtp || isTestingSmtp}>
-                    {isTestingSmtp ? 'Sending Test...' : 'Test SMTP'}
-                  </Button>
-                </div>
-              </CardContent>
-            )}
-          </Card>
-
-          <MyLogin />
-          <TwoStepLogin />
-          <TeamLogins />
+          <div id="logins" className="scroll-mt-36 space-y-6">
+            <MyLogin />
+            <TwoStepLogin />
+            <TeamLogins />
           </div>
+
+          <Section
+            id="maintenance" title="Maintenance mode" text="Closes the shop for visitors while you work on it."
+            action={!isLoading && <StatusBadge tone={form.maintenanceEnabled ? 'warning' : 'success'}>{form.maintenanceEnabled ? 'Shop closed' : 'Shop open'}</StatusBadge>}
+          >
+            <Row label="Enable maintenance mode" hint="Works after you press Save Changes.">
+              {(id) => <Switch id={id} checked={form.maintenanceEnabled} onCheckedChange={handleMaintenanceToggle} disabled={isLoading} />}
+            </Row>
+            <Row label="Maintenance message">{(id) => <Textarea id={id} rows={3} value={form.maintenanceMessage} onChange={(event) => handleChange('maintenanceMessage', event.target.value)} disabled={isLoading} />}</Row>
+          </Section>
         </div>
+      </div>
     <Dialog open={showMaintenanceConfirm} onOpenChange={setShowMaintenanceConfirm}>
       <DialogContent>
         <DialogHeader>
@@ -692,13 +488,13 @@ function ShopSettings() {
           </DialogTitle>
         </DialogHeader>
         <div className="space-y-3">
-          <div className="flex items-start gap-3 rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-900">
+          <div className="flex items-start gap-3 rounded-lg border tone-warning p-4">
             <AlertTriangle className="h-5 w-5 mt-0.5" />
             <div className="text-sm">
               <p className="font-medium">
                 {pendingMaintenanceValue ? 'This will take the storefront offline.' : 'This will bring the storefront back online.'}
               </p>
-              <p className="text-amber-800/90">
+              <p className="text-foreground">
                 {pendingMaintenanceValue
                   ? 'Customers will see the maintenance screen until you disable it.'
                   : 'Customers will regain access immediately.'}

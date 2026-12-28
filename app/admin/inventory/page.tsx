@@ -1,34 +1,34 @@
 'use client';
 
+import { Pager } from '@/components/admin/pager';
+import { StockDialog } from '@/components/admin/stock-dialog';
+import { TableState } from '@/components/admin/table-state';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { useApi } from '@/lib/use-api';
 import { Button } from '@/components/ui/button';
 import { AlertCircle, Search } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Suspense } from 'react';
 import Loading from './loading';
 import Link from 'next/link';
-import { apiFetch } from '@/lib/api-client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 
 export default function InventoryPage() {
   const [search, setSearch] = useState('');
   const [page, setPage] = useState(1);
-  const pageSize = 20;
+  const pageSize = 35;
+  const [level, setLevel] = useState('any');
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [viewMode, setViewMode] = useState<'overview' | 'reserved' | 'notifications'>('overview');
 
   const LOW_STOCK_DEFAULT = 10;
 
-  const [inventory, setInventory] = useState<any[]>([]);
+  const { data: stock, error, isLoading, reload } = useApi<any[]>('/api/products/stock');
 
-  const fetchInventory = useCallback(async () => {
-    try {
-      const response = await apiFetch(`${API_BASE_URL}/api/products/stock`);
-      const result = await response.json();
-      if (!result.success || !Array.isArray(result.data)) throw new Error(result.error);
-
-      const normalized = result.data.map((p: any) => {
+  const inventory = useMemo(() => (stock || []).map((p) => {
         const variants = Array.isArray(p.variants) ? p.variants : [];
         const hasVariants = variants.length > 0;
         const baseStock = Number(p.stock_quantity || 0);
@@ -61,22 +61,12 @@ export default function InventoryPage() {
           status,
           variants
         };
-      });
-
-      setInventory(normalized);
-    } catch (error) {
-      showError('Could not load the stock', error);
-    }
-  }, []);
+  }), [stock]);
 
   useEffect(() => {
-    fetchInventory();
-    const intervalId = setInterval(fetchInventory, 15000);
-
-    return () => {
-      clearInterval(intervalId);
-    };
-  }, [fetchInventory]);
+    const timer = setInterval(() => { if (!document.hidden) reload(); }, 15000);
+    return () => clearInterval(timer);
+  }, [reload]);
 
   const notifications = useMemo(() => {
     const items = inventory
@@ -96,25 +86,33 @@ export default function InventoryPage() {
   }, [inventory]);
 
   const filteredInventory = inventory.filter((item) =>
-    String(item.product || '').toLowerCase().includes(search.toLowerCase())
+    (level === 'any' || item.status === level) && String(item.product || '').toLowerCase().includes(search.toLowerCase())
   );
 
   useEffect(() => {
     setPage(1);
-  }, [search, inventory.length, viewMode]);
+    // Another search starts with nothing ticked, so a hidden product is never changed by accident.
+    setChosen(new Set());
+  }, [search, level, inventory.length, viewMode]);
 
   const totalItems = filteredInventory.length;
   const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
   const safePage = Math.min(page, totalPages);
   const startIndex = (safePage - 1) * pageSize;
   const pagedInventory = filteredInventory.slice(startIndex, startIndex + pageSize);
+  const isPageChosen = pagedInventory.length > 0 && pagedInventory.every(({ id }) => chosen.has(id));
+  const tick = (ids: number[], on: boolean) => {
+    const next = new Set(chosen);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    setChosen(next);
+  };
 
   return (
     <Suspense fallback={<Loading />}>
         <div className="space-y-6 text-[13px]">
           {/* Header */}
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Inventory</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Inventory</h1>
             <p className="text-muted-foreground text-sm mt-1">Manage stock levels and inventory</p>
           </div>
 
@@ -156,35 +154,59 @@ export default function InventoryPage() {
           </div>
 
           {/* Low Stock Alert */}
-          <div className="bg-yellow-50 dark:bg-yellow-900/20 border border-yellow-200 dark:border-yellow-900 rounded-lg p-4 flex items-start gap-3">
-            <AlertCircle className="w-5 h-5 text-yellow-700 dark:text-yellow-500 mt-0.5 flex-shrink-0" />
+          {inventory.some((i) => i.status === 'Low Stock') && <div className="tone-warning border rounded-lg p-4 flex items-start gap-3">
+            <AlertCircle className="w-5 h-5 text-foreground mt-0.5 flex-shrink-0" />
             <div>
-              <p className="font-semibold text-yellow-900 dark:text-yellow-100">Low Stock Alert</p>
-              <p className="text-sm text-yellow-800 dark:text-yellow-200">
+              <p className="font-semibold text-foreground">Low Stock Alert</p>
+              <p className="text-sm text-foreground">
                 {inventory.filter((i) => i.status === 'Low Stock').length} items are running low on stock. Please reorder soon.
               </p>
             </div>
-          </div>
+          </div>}
 
           {/* Search */}
-          <div className="relative">
+          <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-60 flex-1">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <input
               type="text"
               placeholder="Search products..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             />
+          </div>
+          <Select value={level} onValueChange={setLevel}>
+            <SelectTrigger aria-label="Stock level" className="w-40 border-border bg-card"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectItem value="any">Any stock</SelectItem>
+              <SelectItem value="Normal">Normal</SelectItem>
+              <SelectItem value="Low Stock">Low stock</SelectItem>
+              <SelectItem value="Out of Stock">Out of stock</SelectItem>
+            </SelectContent>
+          </Select>
           </div>
 
           {/* Overview View */}
           {viewMode === 'overview' && (
             <div className="bg-card border border-border rounded-lg overflow-hidden shadow-sm">
+              {chosen.size > 0 && (
+                <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary px-4 py-2 text-sm" role="region" aria-label="Chosen products">
+                  <span className="mr-2 font-medium">{chosen.size} selected</span>
+                  <StockDialog ids={[...chosen]} onDone={() => { setChosen(new Set()); reload(); }} />
+                  {isPageChosen && chosen.size < filteredInventory.length && (
+                    <Button size="sm" variant="ghost" onClick={() => tick(filteredInventory.map(({ id }) => id), true)}>Select all {filteredInventory.length}</Button>
+                  )}
+                  <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setChosen(new Set())}>Cancel</Button>
+                </div>
+              )}
               <div className="overflow-x-auto">
                 <table className="w-full">
                   <thead>
                     <tr className="border-b border-border bg-muted/30">
+                      <th className="w-10 px-4 py-2 text-left">
+                        <Checkbox aria-label="Select this page" checked={isPageChosen} disabled={!pagedInventory.length} onCheckedChange={(on) => tick(pagedInventory.map(({ id }) => id), on === true)} />
+                      </th>
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Product</th>
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Current Stock</th>
                       <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Min Level</th>
@@ -194,8 +216,12 @@ export default function InventoryPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    <TableState columns={7} isLoading={isLoading} error={error} isEmpty={pagedInventory.length === 0} empty="No products found." onRetry={reload} />
                     {pagedInventory.map((item) => (
                       <tr key={item.id} className="border-b border-border hover:bg-muted/30 transition">
+                        <td className="px-4 py-2">
+                          <Checkbox aria-label={`Select ${item.product}`} checked={chosen.has(item.id)} onCheckedChange={(on) => tick([item.id], on === true)} />
+                        </td>
                         <td className="px-4 py-2 text-[13px] font-medium text-foreground">
                           <div>{item.product}</div>
                           {item.variants && item.variants.length > 0 && (
@@ -210,10 +236,10 @@ export default function InventoryPage() {
                           <Badge
                             className={
                               item.status === 'Normal'
-                                ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
+                                ? 'tone-success'
                                 : item.status === 'Low Stock'
-                                  ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
-                                  : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
+                                  ? 'tone-warning'
+                                  : 'tone-danger'
                             }
                           >
                             {item.status}
@@ -256,14 +282,15 @@ export default function InventoryPage() {
                     </tr>
                   </thead>
                   <tbody>
+                    <TableState columns={6} isLoading={isLoading} error={error} isEmpty={pagedInventory.length === 0} empty="No products found." onRetry={reload} />
                     {pagedInventory.map((item) => {
                       const reservePercent = item.reserved > 0 ? Math.round((item.reserved / (item.stock + item.reserved)) * 100) : 0;
                       return (
                         <tr key={item.id} className="border-b border-border hover:bg-muted/30 transition">
                           <td className="px-4 py-2 text-[13px] font-medium text-foreground">{item.product}</td>
                           <td className="px-4 py-2 text-[13px] font-semibold text-foreground">{item.stock + item.reserved} units</td>
-                          <td className="px-4 py-2 text-[13px] text-orange-700 dark:text-orange-400 font-semibold">{item.reserved} units</td>
-                          <td className="px-4 py-2 text-[13px] text-green-700 dark:text-green-400 font-semibold">{item.stock} units</td>
+                          <td className="px-4 py-2 text-[13px] text-foreground font-semibold">{item.reserved} units</td>
+                          <td className="px-4 py-2 text-[13px] text-primary font-semibold">{item.stock} units</td>
                           <td className="px-4 py-2 text-[13px] font-medium text-foreground">{reservePercent}%</td>
                           <td className="px-4 py-2 text-[13px]">
                             <Button variant="outline" size="sm" asChild><Link href="/admin/orders">Orders</Link></Button>
@@ -293,42 +320,14 @@ export default function InventoryPage() {
                   </div>
                 </div>
               ))}
-              {notifications.length === 0 && (
+              {!isLoading && notifications.length === 0 && (
                 <div className="text-sm text-muted-foreground">No notifications.</div>
               )}
             </div>
           )}
 
-          {viewMode !== 'notifications' && (
-            <div className="flex items-center justify-between text-[12px] text-muted-foreground">
-              <div>
-                Showing {totalItems === 0 ? 0 : startIndex + 1}-{Math.min(startIndex + pageSize, totalItems)} of {totalItems}
-              </div>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage === 1}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  Prev
-                </Button>
-                <div className="min-w-[80px] text-center">
-                  Page {safePage} of {totalPages}
-                </div>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={safePage === totalPages}
-                  onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                >
-                  Next
-                </Button>
-              </div>
-            </div>
-          )}
+          {viewMode !== 'notifications' && <div className="rounded-lg border border-border bg-card"><Pager page={safePage} pageSize={pageSize} total={totalItems} onPage={setPage} /></div>}
         </div>
       </Suspense>
   );
 }
-import { showError } from '@/lib/show-error';

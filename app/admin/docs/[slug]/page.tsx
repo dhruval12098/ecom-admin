@@ -94,7 +94,7 @@ export default function EditDocPage() {
             <ArrowLeft className="w-4 h-4" />
             Back to Docs
           </Link>
-          <h1 className="text-3xl font-bold text-foreground mt-2">
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground mt-2">
             {doc?.title || 'Edit Doc'}
           </h1>
           <p className="text-muted-foreground mt-1">/{slug}</p>

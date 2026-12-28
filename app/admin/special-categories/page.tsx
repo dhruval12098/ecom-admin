@@ -1,6 +1,7 @@
 'use client';
 
-import { showError } from '@/lib/show-error';
+import { TableState } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import { Button } from '@/components/ui/button';
 import {
   AlertDialog,
@@ -15,7 +16,7 @@ import {
 import { useToast } from '@/hooks/use-toast';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { apiFetch } from '@/lib/api-client';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
@@ -32,32 +33,13 @@ type SpecialCategory = {
   status?: string | null;
 };
 
+const NONE: SpecialCategory[] = [];
+
 export default function SpecialCategoriesPage() {
   const { toast } = useToast();
-  const [categories, setCategories] = useState<SpecialCategory[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
+  const { data: categories = NONE, error, isLoading, reload } = useApi<SpecialCategory[]>('/api/special-categories');
   const [deleteTarget, setDeleteTarget] = useState<SpecialCategory | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
-
-  const fetchCategories = async () => {
-    setIsLoading(true);
-    try {
-      const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
-      const result = await response.json();
-      if (result.success && Array.isArray(result.data)) {
-        setCategories(result.data);
-      }
-    } catch (error) {
-      showError('Failed to load special categories', error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchCategories();
-  }, []);
-
 
   const handleDelete = async () => {
     if (!deleteTarget) return;
@@ -70,7 +52,7 @@ export default function SpecialCategoriesPage() {
       if (result.success) {
         toast({ title: 'Deleted', description: 'Special category removed.' });
         setDeleteTarget(null);
-        fetchCategories();
+        reload();
       } else {
         throw new Error(result.error || 'Failed to delete');
       }
@@ -91,7 +73,7 @@ export default function SpecialCategoriesPage() {
       <div className="space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Special Categories</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Special Categories</h1>
             <p className="text-muted-foreground text-sm mt-1">
               Create and manage special menus with preorder and pickup settings.
             </p>
@@ -125,20 +107,7 @@ export default function SpecialCategoriesPage() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-6 text-muted-foreground">
-                      Loading...
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && categories.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-4 py-6 text-muted-foreground">
-                      No special categories yet.
-                    </td>
-                  </tr>
-                )}
+                <TableState columns={5} isLoading={isLoading} error={error} isEmpty={categories.length === 0} empty="No special categories yet." onRetry={reload} />
                 {categories.map((cat) => (
                   <tr key={cat.id} className="border-t border-border hover:bg-muted/20">
                     <td className="px-4 py-3">

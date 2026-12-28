@@ -12,12 +12,12 @@ type Problem = { key: string; title: string; details: string | null; times: numb
 
 const PAGE_SIZE = 50;
 const COLORS: Record<string, string> = {
-  Added: 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400',
-  Deleted: 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400',
-  Changed: 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-400',
-  Refunded: 'bg-purple-50 text-purple-700 dark:bg-purple-900/20 dark:text-purple-400'
+  Added: 'tone-success',
+  Deleted: 'tone-danger',
+  Changed: 'tone-info',
+  Refunded: 'tone-warning'
 };
-const OTHER_COLOR = 'bg-gray-50 text-gray-700 dark:bg-gray-900/20 dark:text-gray-400';
+const OTHER_COLOR = 'tone-neutral';
 
 const showTime = (time: string) => new Date(time).toLocaleString('en-GB', { dateStyle: 'medium', timeStyle: 'short' });
 
@@ -84,7 +84,7 @@ export default function AuditLogsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Activity Logs</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Activity Logs</h1>
           <p className="text-muted-foreground text-sm mt-1">Track all admin actions and changes</p>
         </div>
         <Button className="gap-2" onClick={() => downloadCsv(shown)} disabled={!shown.length}>
@@ -94,9 +94,9 @@ export default function AuditLogsPage() {
       </div>
 
       {problems.length > 0 && (
-        <section aria-label="Problems" className="rounded-lg border border-amber-300 bg-amber-50 p-4 dark:bg-amber-900/20">
+        <section aria-label="Problems" className="rounded-lg tone-warning border p-4">
           <h2 className="flex items-center gap-2 font-semibold text-foreground">
-            <AlertTriangle className="h-4 w-4 text-amber-700" />
+            <AlertTriangle className="h-4 w-4 text-foreground" />
             Needs attention
           </h2>
           <ul className="mt-3 space-y-3 text-sm">
@@ -125,7 +125,7 @@ export default function AuditLogsPage() {
           placeholder="Search logs..."
           value={search}
           onChange={(event) => setSearch(event.target.value)}
-          className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+          className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
         />
       </div>
 

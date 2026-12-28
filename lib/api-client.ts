@@ -8,7 +8,27 @@ const LOGIN_PATH = '/admin/login';
 export const getAdminToken = () =>
   typeof window === 'undefined' ? null : window.localStorage.getItem(TOKEN_KEY);
 
+// Answers of the backend that were seen in this tab. Only in the memory of the page: gone after a reload or logging out.
+export type ApiResult = { success?: boolean; data?: unknown; error?: string; message?: string; total?: number };
+const remembered = new Map<string, ApiResult>();
+export const readRemembered = (path: string) => remembered.get(path);
+export const remember = (path: string, result: ApiResult) => {
+  remembered.delete(path);
+  remembered.set(path, result);
+  if (remembered.size > 60) remembered.delete(remembered.keys().next().value!);
+};
+/** After a change, forget the lists about the same thing, so no old value is shown even for a moment. */
+let changes = 0;
+export const changeCount = () => changes;
+const forgetSame = (url: string) => {
+  changes += 1;
+  const kind = /\/api\/[^/?]+/.exec(url)?.[0];
+  for (const path of remembered.keys()) if (!kind || path.startsWith(kind)) remembered.delete(path);
+};
+
 export const clearAdminSession = () => {
+  remembered.clear();
+  changes += 1;
   window.localStorage.removeItem(TOKEN_KEY);
   window.localStorage.removeItem(EMAIL_KEY);
   window.localStorage.removeItem(ROLE_KEY);
@@ -26,6 +46,7 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   }
 
   const response = await fetch(input, { ...init, headers });
+  if (init.method && init.method !== 'GET') forgetSame(input);
 
   // Only a request that was not logged in ends the session.
   // A wrong "current password" also answers 401 and must not log the admin out.

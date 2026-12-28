@@ -1,270 +1,282 @@
 'use client';
 
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
+import { EyeOff, Globe, Plus, Search } from 'lucide-react';
+import { Pager } from '@/components/admin/pager';
+import { StockDialog } from '@/components/admin/stock-dialog';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { TableState } from '@/components/admin/table-state';
+import { Thumb } from '@/components/admin/thumb';
 import { Button } from '@/components/ui/button';
-import { Plus, Search } from 'lucide-react';
-import { useState, useEffect } from 'react';
-import { Badge } from '@/components/ui/badge';
-import { Suspense } from 'react';
-import Loading from './loading';
+import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useToast } from '@/hooks/use-toast';
+import { API_BASE_URL, apiFetch } from '@/lib/api-client';
+import { formatCurrency } from '@/lib/currency';
+import { filterProducts, isPublished, NO_FILTERS, placeOf, stockLevel, type CategoryNode, type ListProduct, type ProductFilters } from '@/lib/product-list';
+import { showError } from '@/lib/show-error';
+import { useApi } from '@/lib/use-api';
+import { cn } from '@/lib/utils';
+import { ProductActions } from './_components/product-actions';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
+const PAGE_SIZE = 35;
+/** The backend changes at most this many products in one request. */
+const MOST_AT_ONCE = 200;
+const NO_PRODUCTS: ListProduct[] = [];
+const NO_CATEGORIES: CategoryNode[] = [];
+const STATUSES = [['all', 'All'], ['active', 'Published'], ['inactive', 'Draft']] as const;
 
+// Coming back from a product, the list is where you left it.
+let left = { filters: NO_FILTERS, page: 1 };
+const leave = (view: typeof left) => { left = view; };
+
+type Answer = { changed: number[]; withoutPrice: { id: number; name: string }[]; hiddenCategories: string[] };
+
+const send = async (path: string, init: RequestInit) => {
+  const response = await apiFetch(`${API_BASE_URL}${path}`, init);
+  const result = await response.json();
+  if (!result.success) throw new Error(result.error || 'The server refused this.');
+  return result.data;
+};
+
+const inOne = (text: string, count: number) => `${count} ${text}${count === 1 ? '' : 's'}`;
 
 export default function ProductsPage() {
   const { toast } = useToast();
-  const [search, setSearch] = useState('');
-  const [page, setPage] = useState(1);
-  const pageSize = 20;
+  const { data: products = NO_PRODUCTS, error, isLoading, reload, setData } = useApi<ListProduct[]>('/api/products/list');
+  const { data: categories = NO_CATEGORIES } = useApi<CategoryNode[]>('/api/categories/tree');
+  const [view, setView] = useState(left);
+  const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
+  const [isBusy, setIsBusy] = useState(false);
 
-  const [products, setProducts] = useState<any[]>([]);
-  const [subcategoryLookup, setSubcategoryLookup] = useState<Record<string, string>>({});
-  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const show = (next: typeof left) => {
+    leave(next);
+    setView(next);
+  };
+  // Another filter starts at page 1 with nothing ticked, so a hidden product is never changed by accident.
+  const filter = (change: Partial<ProductFilters>) => {
+    show({ filters: { ...view.filters, ...change }, page: 1 });
+    setChosen(new Set());
+  };
 
-  useEffect(() => {
-    const fetchProducts = async () => {
-      try {
-        const response = await apiFetch(`${API_BASE_URL}/api/products`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setProducts(result.data);
-        }
-      } catch (error) {
-        showError('Could not load the products', error);
-      }
-    };
-    fetchProducts();
-  }, []);
+  const { filters } = view;
+  const places = useMemo(() => placeOf(categories), [categories]);
+  const found = useMemo(() => filterProducts(products, filters, places), [products, filters, places]);
+  const published = useMemo(() => products.filter(isPublished).length, [products]);
+  const counts = { all: products.length, active: published, inactive: products.length - published };
+  const page = Math.min(view.page, Math.max(1, Math.ceil(found.length / PAGE_SIZE)));
+  const rows = found.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  const isPageChosen = rows.length > 0 && rows.every(({ id }) => chosen.has(id));
+  const isFiltered = filters !== NO_FILTERS && JSON.stringify(filters) !== JSON.stringify(NO_FILTERS);
 
-  const handleDelete = async (id: number) => {
-    if (deletingId !== null) return;
-    setDeletingId(id);
+  const tick = (ids: number[], on: boolean) => {
+    const next = new Set(chosen);
+    for (const id of ids) if (on) next.add(id); else next.delete(id);
+    setChosen(next);
+  };
+
+  const publish = async (ids: number[], on: boolean) => {
+    const status = on ? 'active' : 'inactive';
+    setIsBusy(true);
+    const total: Answer = { changed: [], withoutPrice: [], hiddenCategories: [] };
     try {
-      const response = await apiFetch(`${API_BASE_URL}/api/products/${id}`, {
-        method: 'DELETE'
-      });
-      const result = await response.json();
-      if (!result.success) throw new Error(result.error || 'Delete failed');
-      setProducts((prev) => prev.filter((p) => p.id !== id));
+      for (let from = 0; from < ids.length; from += MOST_AT_ONCE) {
+        const body = JSON.stringify({ ids: ids.slice(from, from + MOST_AT_ONCE), status });
+        const answer: Answer = await send('/api/products/status', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body });
+        total.changed.push(...answer.changed);
+        total.withoutPrice.push(...answer.withoutPrice);
+        total.hiddenCategories = [...new Set([...total.hiddenCategories, ...answer.hiddenCategories])];
+      }
+      const notes = [
+        total.withoutPrice.length > 0 && `Still a draft because there is no price: ${total.withoutPrice.slice(0, 3).map(({ name }) => name).join(', ')}${total.withoutPrice.length > 3 ? ` and ${total.withoutPrice.length - 3} more` : ''}.`,
+        total.hiddenCategories.length > 0 && `Visitors do not see these yet, because the category is hidden: ${total.hiddenCategories.join(', ')}.`
+      ].filter(Boolean).join(' ');
       toast({
-        title: 'Deleted',
-        description: 'Product removed successfully.'
+        title: `${inOne('product', total.changed.length)} ${on ? 'published' : 'moved to draft'}`,
+        description: notes || undefined,
+        variant: total.changed.length ? 'default' : 'destructive'
       });
-    } catch (err: any) {
-      toast({
-        title: 'Delete failed',
-        description: err?.message || 'Unable to delete product.',
-        variant: 'destructive'
-      });
+      setChosen(new Set());
+    } catch (problem) {
+      showError('Not changed', problem);
     } finally {
-      setDeletingId(null);
+      const changed = new Set(total.changed);
+      setData((list) => list.map((product) => (changed.has(product.id) ? { ...product, status } : product)));
+      setIsBusy(false);
+      reload();
     }
   };
 
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          const map: Record<string, string> = {};
-          result.data.forEach((cat: any) => {
-            (cat.subcategories || []).forEach((sub: any) => {
-              map[String(sub.id)] = sub.name;
-            });
-          });
-          setSubcategoryLookup(map);
-        }
-      } catch (error) {
-        showError('Could not load the categories', error);
-      }
-    };
-    fetchCategories();
-  }, []);
+  const remove = async (id: number) => {
+    setIsBusy(true);
+    try {
+      await send(`/api/products/${id}`, { method: 'DELETE' });
+      setData((list) => list.filter((product) => product.id !== id));
+      tick([id], false);
+      toast({ title: 'Deleted', description: 'Product removed successfully.' });
+    } catch (problem) {
+      showError('Delete failed', problem);
+    } finally {
+      setIsBusy(false);
+    }
+  };
 
-  const query = search.trim().toLowerCase();
-  const filteredProducts = products.filter((product) => {
-    if (!query) return true;
-    const name = String(product.name || '').toLowerCase();
-    const sku = String(product.sku || '').toLowerCase();
-    const category = String(subcategoryLookup[String(product.subcategory_id)] || '').toLowerCase();
-    const id = String(product.id || '').toLowerCase();
-    return (
-      name.includes(query) ||
-      sku.includes(query) ||
-      category.includes(query) ||
-      id.includes(query)
-    );
-  });
-
-  useEffect(() => {
-    setPage(1);
-  }, [search, products.length]);
-
-  const totalItems = filteredProducts.length;
-  const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
-  const safePage = Math.min(page, totalPages);
-  const startIndex = (safePage - 1) * pageSize;
-  const pagedProducts = filteredProducts.slice(startIndex, startIndex + pageSize);
-
-
+  const ids = [...chosen];
   return (
-    <Suspense fallback={<Loading />}>
-      <div className="space-y-6 text-[13px]">
-        {/* Header */}
-        <div className="flex items-center justify-between">
-          <div>
-            <h1 className="text-3xl font-semibold text-foreground">Products</h1>
-            <p className="text-muted-foreground text-sm mt-1">Manage your food menu items</p>
-          </div>
-          <Button asChild>
-            <Link href="/admin/products/add">
-              <Plus className="w-4 h-4 mr-2" />
-              Add Product
-            </Link>
-          </Button>
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Products</h1>
+          <p className="mt-1 text-sm text-muted-foreground">Only published products are in the shop. Drafts are for you to finish.</p>
         </div>
+        <Button asChild><Link href="/admin/products/add"><Plus /> Add Product</Link></Button>
+      </div>
 
-        {/* Filter and Search */}
-        <div className="flex gap-4">
-          <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-            <input
-              type="text"
-              placeholder="Search by name, SKU, category, or ID..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+      <div className="flex gap-1 border-b border-border" role="group" aria-label="Status">
+        {STATUSES.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filters.status === key}
+            onClick={() => filter({ status: key })}
+            className={cn(
+              '-mb-px flex items-center gap-2 border-b-2 px-3 py-2.5 text-sm font-medium transition-colors',
+              filters.status === key ? 'border-foreground text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'
+            )}
+          >
+            {label}
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-xs tabular-nums text-muted-foreground">{isLoading ? '–' : counts[key]}</span>
+          </button>
+        ))}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="relative min-w-60 flex-1">
+          <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
+          <input
+            type="search"
+            aria-label="Search products"
+            placeholder="Search by name, SKU, category, or ID..."
+            value={filters.search}
+            onChange={(event) => filter({ search: event.target.value })}
+            className="h-9 w-full rounded-md border border-border bg-card pl-9 pr-3 text-sm focus:border-ring focus:outline-none focus:ring-2 focus:ring-ring/30"
+          />
+        </div>
+        <Filter label="Category" value={filters.category} onChange={(category) => filter({ category })} options={[['all', 'All categories'], ...categories.map(({ id, name }): [string, string] => [String(id), name])]} />
+        <Filter label="Stock" value={filters.stock} onChange={(stock) => filter({ stock: stock as ProductFilters['stock'] })} options={[['any', 'Any stock'], ['in', 'In stock'], ['low', 'Low stock'], ['out', 'Out of stock']]} />
+        <Filter label="Missing" value={filters.missing} onChange={(missing) => filter({ missing: missing as ProductFilters['missing'] })} options={[['none', 'Price and picture'], ['price', 'No price'], ['picture', 'No picture']]} />
+        {isFiltered && <Button variant="ghost" size="sm" onClick={() => filter(NO_FILTERS)}>Clear</Button>}
+      </div>
+
+      <div className="overflow-hidden rounded-lg border border-border bg-card">
+        {chosen.size > 0 && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-secondary px-4 py-2 text-sm" role="region" aria-label="Chosen products">
+            <span className="mr-2 font-medium">{chosen.size} selected</span>
+            <ConfirmDialog
+              title={`Publish ${inOne('product', chosen.size)}?`}
+              description="Visitors can see and buy them at once. Products without a price stay a draft."
+              confirmText="Publish"
+              onConfirm={() => publish(ids, true)}
+              trigger={<Button size="sm" disabled={isBusy}><Globe /> Publish</Button>}
             />
+            <ConfirmDialog
+              title={`Move ${inOne('product', chosen.size)} to draft?`}
+              description="Visitors no longer see them. Nothing is deleted."
+              confirmText="Move to draft"
+              onConfirm={() => publish(ids, false)}
+              trigger={<Button size="sm" variant="outline" disabled={isBusy}><EyeOff /> Move to draft</Button>}
+            />
+            <StockDialog ids={ids} disabled={isBusy} onDone={() => { setChosen(new Set()); reload(); }} />
+            {isPageChosen && chosen.size < found.length && (
+              <Button size="sm" variant="ghost" onClick={() => tick(found.map(({ id }) => id), true)}>Select all {found.length}</Button>
+            )}
+            <Button size="sm" variant="ghost" className="ml-auto" onClick={() => setChosen(new Set())}>Cancel</Button>
           </div>
-        </div>
-
-        {/* Products Table */}
-        <div className="bg-card border border-border rounded-lg overflow-hidden shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="w-full table-fixed">
-              <thead>
-                <tr className="border-b border-border bg-muted/30">
-                  <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground w-[28%]">Product Name</th>
-                  <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground w-24 whitespace-nowrap">Price</th>
-                  <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground">Category</th>
-                  <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground w-24 whitespace-nowrap">Stock</th>
-                  <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground w-24 whitespace-nowrap">Shipping</th>
-                  <th className="px-4 py-2 text-left text-[11px] font-semibold text-foreground w-28">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {pagedProducts.map((product) => (
-                  <tr key={product.id} className="border-b border-border hover:bg-muted/30 transition">
-                    <td
-                      className="px-4 py-2 text-[13px] font-medium text-foreground"
-                      title={String(product.name || '')}
-                    >
-                      {(() => {
-                        const name = String(product.name || '');
-                        const wordCount = name.trim() ? name.trim().split(/\s+/).length : 0;
-                        const shouldTruncate = wordCount > 4;
-                        return (
-                          <div className={shouldTruncate ? 'truncate' : 'whitespace-nowrap'}>
-                            {name}
-                          </div>
-                        );
-                      })()}
+        )}
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[860px] text-[13px]">
+            <thead>
+              <tr className="border-b border-border bg-muted text-left text-xs text-muted-foreground [&>th]:px-3 [&>th]:py-2.5 [&>th]:font-medium">
+                <th className="w-10 !pl-4">
+                  <Checkbox aria-label="Select this page" checked={isPageChosen} disabled={!rows.length} onCheckedChange={(on) => tick(rows.map(({ id }) => id), on === true)} />
+                </th>
+                <th>Product</th>
+                <th>Category</th>
+                <th className="text-right">Price</th>
+                <th>Stock</th>
+                <th>Shipping</th>
+                <th>Status</th>
+                <th className="!pr-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody className={cn(isBusy && 'opacity-60')}>
+              <TableState
+                columns={8}
+                rows={12}
+                isLoading={isLoading}
+                error={error}
+                isEmpty={found.length === 0}
+                empty={isFiltered ? 'No product fits this search. Clear the filters to see all products.' : 'No products yet. Add the first one.'}
+                onRetry={reload}
+              />
+              {rows.map((product) => {
+                const place = places.get(product.subcategory_id);
+                const level = stockLevel(product);
+                return (
+                  <tr key={product.id} className={cn('border-b border-border last:border-0 hover:bg-muted [&>td]:px-3 [&>td]:py-2', chosen.has(product.id) && 'bg-muted')}>
+                    <td className="!pl-4">
+                      <Checkbox aria-label={`Select ${product.name}`} checked={chosen.has(product.id)} onCheckedChange={(on) => tick([product.id], on === true)} />
                     </td>
-                    <td className="px-4 py-2 text-[13px] text-foreground whitespace-nowrap">€ {product.price}</td>
-                    <td className="px-4 py-2 text-[13px] text-muted-foreground">
-                      {subcategoryLookup[String(product.subcategory_id)] || product.subcategory_id}
-                    </td>
-                    <td className="px-4 py-2 text-[13px] text-foreground whitespace-nowrap">
-                      {(() => {
-                        const variantStock = product.variants?.length ? product.variants.some((v: any) => Number(v.stockQuantity) > 0) : undefined;
-                        if (typeof variantStock === 'boolean') return variantStock ? 'In Stock' : 'Out of Stock';
-                        const baseQty = Number(product.stock_quantity ?? product.stockQuantity ?? 0);
-                        const baseInStock = Number.isFinite(baseQty) ? baseQty > 0 : Boolean(product.in_stock);
-                        return baseInStock ? 'In Stock' : 'Out of Stock';
-                      })()}
-                    </td>
-                    <td className="px-4 py-2 text-[13px]">
-                      <Badge
-                        className={
-                          String(product.shipping_method || '').toLowerCase() === 'free'
-                            ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
-                            : 'bg-slate-100 text-slate-700 dark:bg-slate-900/20 dark:text-slate-300'
-                        }
-                      >
-                        {String(product.shipping_method || '').toLowerCase() === 'free' ? 'Free' : 'Standard'}
-                      </Badge>
-                    </td>
-                    <td className="px-4 py-2 text-[13px] space-x-2">
-                      <Link
-                        href={`/admin/products/edit/${product.id}`}
-                        className="inline-block py-1 text-primary hover:text-primary/80 font-medium"
-                      >
-                        Edit
+                    <td className="max-w-80">
+                      <Link href={`/admin/products/edit/${product.id}`} className="flex items-center gap-3">
+                        <Thumb src={product.image_url} />
+                        <span className="min-w-0">
+                          <span className="block truncate font-medium text-foreground" title={product.name}>{product.name}</span>
+                          <span className="block truncate text-xs text-muted-foreground">
+                            {[product.sku, product.variants > 0 && inOne('variant', product.variants)].filter(Boolean).join(' · ') || `ID ${product.id}`}
+                          </span>
+                        </span>
                       </Link>
-                      <ConfirmDialog
-                        title="Delete product?"
-                        description="It leaves the shop. You can put it back, with its sizes and pictures, from the Recycle Bin."
-                        confirmText={deletingId === product.id ? 'Deleting...' : 'Delete'}
-                        confirmVariant="destructive"
-                        onConfirm={() => handleDelete(product.id)}
-                        disabled={deletingId === product.id}
-                        trigger={
-                          <button
-                            className="inline-block py-1 text-destructive hover:text-destructive/80 font-medium disabled:opacity-60"
-                            disabled={deletingId === product.id}
-                          >
-                            {deletingId === product.id ? 'Deleting...' : 'Delete'}
-                          </button>
-                        }
+                    </td>
+                    <td className="max-w-48 text-muted-foreground"><span className="block truncate" title={place && `${place.category.name} › ${place.subcategory}`}>{place?.subcategory || '–'}</span></td>
+                    <td className="whitespace-nowrap text-right tabular-nums">
+                      {Number(product.price) > 0 ? formatCurrency(Number(product.price)) : <span className="text-muted-foreground">No price</span>}
+                    </td>
+                    <td className="whitespace-nowrap">
+                      {level === 'in' ? <span className="tabular-nums text-foreground">{product.stock} in stock</span> : <StatusBadge>{level === 'out' ? 'Out of stock' : `Low stock`}</StatusBadge>}
+                      {level === 'low' && <span className="ml-1.5 tabular-nums text-muted-foreground">{product.stock}</span>}
+                    </td>
+                    <td className="text-muted-foreground">{String(product.shipping_method || '').toLowerCase() === 'free' ? 'Free' : 'Standard'}</td>
+                    <td><StatusBadge>{isPublished(product) ? 'Published' : 'Draft'}</StatusBadge></td>
+                    <td className="!pr-3">
+                      <ProductActions
+                        id={product.id}
+                        name={product.name}
+                        isPublished={isPublished(product)}
+                        isBusy={isBusy}
+                        onDelete={() => remove(product.id)}
+                        onPublish={(on) => publish([product.id], on)}
                       />
                     </td>
                   </tr>
-                ))}
-                {pagedProducts.length === 0 && (
-                  <tr>
-                    <td colSpan={6} className="px-6 py-8 text-center text-[13px] text-muted-foreground">
-                      No products found for "{search}".
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-
-        <div className="flex items-center justify-between text-[12px] text-muted-foreground">
-          <div>
-            Showing {totalItems === 0 ? 0 : startIndex + 1}-{Math.min(startIndex + pageSize, totalItems)} of {totalItems}
-          </div>
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={safePage === 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Prev
-            </Button>
-            <div className="min-w-[80px] text-center">
-              Page {safePage} of {totalPages}
-            </div>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={safePage === totalPages}
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
+        <Pager page={page} pageSize={PAGE_SIZE} total={found.length} onPage={(next) => { show({ ...view, page: next }); window.scrollTo({ top: 0 }); }} />
       </div>
-    </Suspense>
+    </div>
   );
 }
 
-import { apiFetch } from '@/lib/api-client';
-import { showError } from '@/lib/show-error';
+function Filter({ label, value, options, onChange }: { label: string; value: string; options: [string, string][]; onChange: (value: string) => void }) {
+  return (
+    <Select value={value} onValueChange={onChange}>
+      <SelectTrigger aria-label={label} className="w-40 border-border bg-card"><SelectValue /></SelectTrigger>
+      <SelectContent>{options.map(([key, text]) => <SelectItem key={key} value={key}>{text}</SelectItem>)}</SelectContent>
+    </Select>
+  );
+}

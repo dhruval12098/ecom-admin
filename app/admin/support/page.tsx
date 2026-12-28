@@ -213,7 +213,7 @@ export default function SupportPage() {
     <>
       <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Support</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Support</h1>
           <p className="text-muted-foreground text-sm mt-1">
             Manage help requests and keep your FAQ up to date
           </p>

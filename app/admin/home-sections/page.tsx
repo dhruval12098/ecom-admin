@@ -500,7 +500,7 @@ export default function HomeSectionsPage() {
   return (
     <div className="space-y-6">
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Homepage Sections</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Homepage Sections</h1>
           <p className="text-sm text-muted-foreground">Manage homepage product sections and banners.</p>
         </div>
 
@@ -628,7 +628,7 @@ export default function HomeSectionsPage() {
                       <div className="space-y-1">
                         <label htmlFor="section-type" className="text-sm font-medium">Type</label>
                         <Select value={newSectionType} onValueChange={(value) => setNewSectionType(value as any)}>
-                          <SelectTrigger id="section-type" className="h-9 w-full rounded-lg border border-gray-200 bg-white">
+                          <SelectTrigger id="section-type" className="h-9 w-full rounded-lg border border-border bg-card">
                             <SelectValue placeholder="Select type" />
                           </SelectTrigger>
                           <SelectContent>
@@ -719,7 +719,7 @@ export default function HomeSectionsPage() {
                                                   }));
                                                 }}
                                               >
-                                                <SelectTrigger aria-label="Variant" className="h-9 w-full min-w-[120px] rounded-lg border border-gray-200 bg-white">
+                                                <SelectTrigger aria-label="Variant" className="h-9 w-full min-w-[120px] rounded-lg border border-border bg-card">
                                                   <SelectValue placeholder="Select variant" />
                                                 </SelectTrigger>
                                                 <SelectContent>

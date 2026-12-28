@@ -1,10 +1,12 @@
 'use client';
 
+import { TableState } from '@/components/admin/table-state';
+import { useApi } from '@/lib/use-api';
 import { showError } from '@/lib/show-error';
 import { Button } from '@/components/ui/button';
 import { Plus, Pencil, Trash2, TriangleAlert } from 'lucide-react';
 import Link from 'next/link';
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import { slugify } from '@/lib/slugify';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -43,8 +45,10 @@ interface Category {
   subcategories: Subcategory[];
 }
 
+const NONE: Category[] = [];
+
 export default function CategoriesPage() {
-  const [categories, setCategories] = useState<Category[]>([]);
+  const { data: categories = NONE, error, isLoading, reload, setData: setCategories } = useApi<Category[]>('/api/categories/tree');
   const [searchTerm, setSearchTerm] = useState('');
   const [editingId, setEditingId] = useState<number | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
@@ -57,22 +61,6 @@ export default function CategoriesPage() {
   const [deleteTarget, setDeleteTarget] = useState<Category | null>(null);
   const [isDeleting, setIsDeleting] = useState(false);
   const { toast } = useToast();
-
-  useEffect(() => {
-    const fetchCategories = async () => {
-      try {
-        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setCategories(result.data);
-        }
-      } catch (error) {
-        showError('Failed to load categories', error);
-      }
-    };
-
-    fetchCategories();
-  }, []);
 
   const startEdit = (category: Category) => {
     setEditingId(category.id);
@@ -219,7 +207,7 @@ export default function CategoriesPage() {
       <div className="space-y-6">
         <div className="flex items-center justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Categories</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Categories</h1>
             <p className="text-muted-foreground mt-1">Manage product categories and subcategories</p>
           </div>
           <Button className="gap-2 bg-primary hover:bg-primary/90 text-primary-foreground" asChild>
@@ -237,7 +225,7 @@ export default function CategoriesPage() {
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Search categories..."
-              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+              className="w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             />
           </div>
           <div className="text-xs text-muted-foreground">
@@ -286,8 +274,8 @@ export default function CategoriesPage() {
                         <span
                           className={`inline-flex items-center rounded-full px-2.5 py-1 text-xs font-semibold ${
                             isInactive
-                              ? 'bg-rose-100 text-rose-700'
-                              : 'bg-emerald-100 text-emerald-700'
+                              ? 'tone-neutral'
+                              : 'tone-success'
                           }`}
                         >
                           {isInactive ? 'Inactive' : 'Active'}
@@ -324,13 +312,7 @@ export default function CategoriesPage() {
                     </tr>
                   );
                 })}
-                {filteredCategories.length === 0 && (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-10 text-center text-muted-foreground">
-                      No categories found.
-                    </td>
-                  </tr>
-                )}
+                <TableState columns={4} isLoading={isLoading} error={error} isEmpty={filteredCategories.length === 0} empty="No categories found." onRetry={reload} />
               </tbody>
             </table>
           </div>
@@ -392,7 +374,7 @@ export default function CategoriesPage() {
               <select id="status"
                 value={editStatus}
                 onChange={(e) => setEditStatus(e.target.value === 'inactive' ? 'inactive' : 'active')}
-                className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+                className="w-full px-3 py-2 rounded-md bg-background border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>

@@ -1,46 +1,28 @@
 'use client';
 
+import { TableState } from '@/components/admin/table-state';
+import { StatusBadge } from '@/components/admin/status-badge';
+import { useApi } from '@/lib/use-api';
 import { Button } from '@/components/ui/button';
 import { Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 import Loading from './loading';
 import { formatCurrency } from '@/lib/currency';
-import { apiFetch } from '@/lib/api-client';
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
+
+const NONE: any[] = [];
 
 export default function PaymentsPage() {
   const searchParams = useSearchParams();
   const search = searchParams.get('search') || '';
   const [localSearch, setLocalSearch] = useState(search);
 
-  const [payments, setPayments] = useState<any[]>([]);
-  const [isLoadingPayments, setIsLoadingPayments] = useState(true);
-  const [paymentsError, setPaymentsError] = useState<string | null>(null);
+  const { data: payments = NONE, error, isLoading, reload } = useApi<any[]>('/api/payments');
   const [page, setPage] = useState(1);
   const pageSize = 10;
-
-  useEffect(() => {
-    const fetchPayments = async () => {
-      try {
-        setIsLoadingPayments(true);
-        setPaymentsError(null);
-        const paymentsResponse = await apiFetch(`${API_BASE_URL}/api/payments`);
-        const paymentsResult = await paymentsResponse.json();
-        if (!paymentsResult.success) throw new Error(paymentsResult.error || 'Failed to fetch');
-        setPayments(Array.isArray(paymentsResult.data) ? paymentsResult.data : []);
-      } catch (err: any) {
-        setPaymentsError(err?.message || 'Failed to load payments');
-      } finally {
-        setIsLoadingPayments(false);
-      }
-    };
-    fetchPayments();
-  }, []);
 
   const filteredPayments = useMemo(() => {
     const q = localSearch.trim().toLowerCase();
@@ -65,7 +47,7 @@ export default function PaymentsPage() {
       <div className="space-y-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-semibold text-foreground">Payments</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Payments</h1>
           <p className="text-muted-foreground text-sm mt-1">Transaction history and payment management</p>
         </div>
 
@@ -77,14 +59,14 @@ export default function PaymentsPage() {
             placeholder="Search transactions..."
             value={localSearch}
             onChange={(e) => setLocalSearch(e.target.value)}
-            className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-primary"
+            className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
           />
         </div>
 
         {/* Payments Table */}
         <div className="bg-card border border-border rounded-lg overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-border bg-muted/30">
                   <th className="px-6 py-2 text-left font-semibold text-foreground">Order ID</th>
@@ -97,28 +79,8 @@ export default function PaymentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {isLoadingPayments && (
-                  <tr>
-                    <td className="px-6 py-4 text-xs text-muted-foreground" colSpan={7}>
-                      Loading payments...
-                    </td>
-                  </tr>
-                )}
-                {!isLoadingPayments && paymentsError && (
-                  <tr>
-                    <td className="px-6 py-4 text-xs text-destructive" colSpan={7}>
-                      {paymentsError}
-                    </td>
-                  </tr>
-                )}
-                {!isLoadingPayments && !paymentsError && filteredPayments.length === 0 && (
-                  <tr>
-                    <td className="px-6 py-4 text-xs text-muted-foreground" colSpan={7}>
-                      No payments found.
-                    </td>
-                  </tr>
-                )}
-                {!isLoadingPayments && !paymentsError && pagedPayments.map((payment) => (
+                <TableState columns={7} isLoading={isLoading} error={error} isEmpty={filteredPayments.length === 0} empty="No payments found." onRetry={reload} />
+                {pagedPayments.map((payment) => (
                   <tr key={payment.id} className="border-b border-border hover:bg-muted/30 transition">
                     <td className="px-6 py-2 text-foreground whitespace-nowrap">{payment.order_id}</td>
                     <td className="px-6 py-2 text-foreground">{payment.customer_name || '-'}</td>
@@ -126,17 +88,7 @@ export default function PaymentsPage() {
                     <td className="px-6 py-2 text-muted-foreground">{payment.method || '-'}</td>
                     <td className="px-6 py-2 text-muted-foreground">{payment.transaction_id || '-'}</td>
                     <td className="px-6 py-2">
-                      <Badge
-                        className={
-                          String(payment.status || '').toLowerCase() === 'paid'
-                            ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400'
-                            : String(payment.status || '').toLowerCase() === 'pending'
-                              ? 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'
-                              : 'bg-red-50 text-red-700 dark:bg-red-900/20 dark:text-red-400'
-                        }
-                      >
-                        {payment.status || 'Pending'}
-                      </Badge>
+                      <StatusBadge>{String(payment.status || 'Pending')}</StatusBadge>
                     </td>
                     <td className="px-6 py-2 text-muted-foreground whitespace-nowrap">
                       {payment.created_at ? new Date(payment.created_at).toLocaleString() : '-'}

@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { TableState } from '@/components/admin/table-state';
+import { useApi, useSettled } from '@/lib/use-api';
+import { useState } from 'react';
 import { showError } from '@/lib/show-error';
 import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
@@ -13,46 +15,19 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3
 
 export default function ReviewsPage() {
   const [search, setSearch] = useState('');
-  const [rows, setRows] = useState<any[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [viewOpen, setViewOpen] = useState(false);
   const [selectedReview, setSelectedReview] = useState<any | null>(null);
   const [productName, setProductName] = useState<string>('');
   const [viewLoading, setViewLoading] = useState(false);
   const pageSize = 10;
 
-  const fetchReviews = async (pageNumber = 1, query = search) => {
-    try {
-      setIsLoading(true);
-      setError(null);
-      const response = await apiFetch(
-        `${API_BASE_URL}/api/product-reviews/admin?page=${pageNumber}&limit=${pageSize}&search=${encodeURIComponent(query)}`
-      );
-      const result = await response.json();
-      if (!result.success) throw new Error(result.error || 'Failed to fetch reviews');
-      setRows(result.data?.rows || []);
-      setTotal(result.data?.total || 0);
-    } catch (err: any) {
-      setError(err?.message || 'Failed to load reviews');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchReviews(page, search);
-  }, [page]);
-
-  useEffect(() => {
-    const id = setTimeout(() => {
-      setPage(1);
-      fetchReviews(1, search);
-    }, 400);
-    return () => clearTimeout(id);
-  }, [search]);
+  const settledSearch = useSettled(search.trim(), 400);
+  const { data, error, isLoading, reload } = useApi<{ rows: any[]; total: number }>(
+    `/api/product-reviews/admin?page=${page}&limit=${pageSize}&search=${encodeURIComponent(settledSearch)}`
+  );
+  const rows = data?.rows || [];
+  const total = data?.total || 0;
 
   const changeReview = async (path: string | number, init: RequestInit, done: string) => {
     try {
@@ -60,7 +35,7 @@ export default function ReviewsPage() {
       const result = await response.json();
       if (!result.success) throw new Error(result.error);
       toast({ title: done });
-      await fetchReviews(page, search);
+      await reload();
     } catch (err) {
       showError('Review not changed', err);
     }
@@ -72,7 +47,7 @@ export default function ReviewsPage() {
     <>
       <div className="space-y-4">
         <div>
-          <h1 className="text-2xl font-semibold text-foreground">Reviews</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Reviews</h1>
           <p className="text-muted-foreground text-xs mt-1">Manage customer reviews</p>
         </div>
 
@@ -83,15 +58,15 @@ export default function ReviewsPage() {
               type="text"
               placeholder="Search reviews..."
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+              onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+              className="w-full pl-9 pr-4 py-2 rounded-md bg-card border border-border text-xs focus:outline-none focus:ring-2 focus:ring-ring/30 focus:border-ring"
             />
           </div>
         </div>
 
         <div className="bg-card border border-border rounded-lg overflow-hidden shadow-sm">
           <div className="overflow-x-auto">
-            <table className="w-full text-[11px]">
+            <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-border bg-muted/30">
                   <th className="px-4 py-2 text-left font-semibold text-foreground">Reviewer</th>
@@ -103,28 +78,8 @@ export default function ReviewsPage() {
                 </tr>
               </thead>
               <tbody>
-                {isLoading && (
-                  <tr>
-                    <td className="px-4 py-4 text-[11px] text-muted-foreground" colSpan={6}>
-                      Loading reviews...
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && error && (
-                  <tr>
-                    <td className="px-4 py-4 text-[11px] text-destructive" colSpan={6}>
-                      {error}
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && !error && rows.length === 0 && (
-                  <tr>
-                    <td className="px-4 py-4 text-[11px] text-muted-foreground" colSpan={6}>
-                      No reviews found.
-                    </td>
-                  </tr>
-                )}
-                {!isLoading && !error && rows.map((review) => (
+                <TableState columns={6} isLoading={isLoading} error={error} isEmpty={rows.length === 0} empty="No reviews found." onRetry={reload} />
+                {rows.map((review) => (
                   <tr key={review.id} className="border-b border-border hover:bg-muted/30">
                     <td className="px-4 py-2 text-foreground">
                       <div className="font-medium">{review.reviewer_name || '-'}</div>
@@ -133,17 +88,17 @@ export default function ReviewsPage() {
                     <td className="px-4 py-2 text-foreground">{review.rating || '-'}</td>
                     <td className="px-4 py-2">
                       {review.order_id && review.order_item_id ? (
-                        <Badge className="bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400">
+                        <Badge className="tone-success">
                           Verified
                         </Badge>
                       ) : (
-                        <Badge className="bg-gray-100 text-gray-600 dark:bg-gray-800 dark:text-gray-300">
+                        <Badge className="tone-neutral">
                           Unverified
                         </Badge>
                       )}
                     </td>
                     <td className="px-4 py-2">
-                      <Badge className={review.is_published ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-400' : 'bg-yellow-50 text-yellow-700 dark:bg-yellow-900/20 dark:text-yellow-400'}>
+                      <Badge className={review.is_published ? 'tone-success' : 'tone-warning'}>
                         {review.is_published ? 'Published' : 'Hidden'}
                       </Badge>
                     </td>

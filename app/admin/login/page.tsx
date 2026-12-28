@@ -1,26 +1,30 @@
 'use client';
 
-import React from "react"
-
-import { Button } from "@/components/ui/button"
+import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
+import { ArrowLeft, Eye, EyeOff, Leaf, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { saveAdminRole } from '@/lib/admin-role';
+import { API_BASE_URL } from '@/lib/api-client';
+
+const FIELD = 'h-11 bg-card';
 
 export default function LoginPage() {
   const router = useRouter();
-  const [email, setEmail] = React.useState('');
-  const [password, setPassword] = React.useState('');
-  const [code, setCode] = React.useState('');
-  const [needsCode, setNeedsCode] = React.useState(false);
-  const [isLoading, setIsLoading] = React.useState(false);
-  const [error, setError] = React.useState<string | null>(null);
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [isPasswordShown, setIsPasswordShown] = useState(false);
+  const [code, setCode] = useState('');
+  const [needsCode, setNeedsCode] = useState(false);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState('');
 
-  const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
     setIsLoading(true);
-    setError(null);
+    setError('');
     try {
       const response = await fetch(`${API_BASE_URL}/api/admin-auth/login`, {
         method: 'POST',
@@ -30,114 +34,109 @@ export default function LoginPage() {
       const result = await response.json();
       if (result?.code === 'two_step' && !needsCode) {
         setNeedsCode(true);
+        setIsLoading(false);
         return;
       }
-      if (!response.ok || !result?.success) {
-        throw new Error(result?.error || 'Invalid credentials');
-      }
-      const token = result?.data?.token;
-      const adminEmail = result?.data?.admin?.email || email;
+      if (!response.ok || !result?.success) throw new Error(result?.error || 'Invalid credentials');
+      const { token, admin } = result.data || {};
       if (!token) throw new Error('Missing token');
-      if (typeof window !== 'undefined') {
-        localStorage.setItem('admin_token', token);
-        localStorage.setItem('admin_email', adminEmail);
-        saveAdminRole(result?.data?.admin?.role);
-      }
+      localStorage.setItem('admin_token', token);
+      localStorage.setItem('admin_email', admin?.email || email);
+      saveAdminRole(admin?.role);
+      // The button stays busy until the dashboard is there.
       router.push('/admin/dashboard');
-    } catch (err: any) {
-      setError(err?.message || 'Login failed');
-    } finally {
+    } catch (problem) {
+      const isOffline = problem instanceof TypeError;
+      setError(isOffline ? 'The server cannot be reached. Check your internet and try again.' : problem instanceof Error ? problem.message : 'Login failed');
       setIsLoading(false);
     }
   };
 
+  const goBack = () => {
+    setNeedsCode(false);
+    setCode('');
+    setError('');
+  };
+
   return (
-    <div className="min-h-screen bg-[#f6f6f6] flex items-center justify-center px-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-lg border border-black/5 p-8 md:p-10">
-        <div className="text-center mb-8">
-          <p className="text-xs uppercase tracking-[0.3em] text-muted-foreground mb-3">Admin Access</p>
-          <h1 className="text-2xl md:text-3xl font-semibold text-gray-900">
-            Tulsi Ecommerce
-          </h1>
-          <p className="text-sm text-muted-foreground mt-2">
-            Sign in to manage orders, products, and store settings.
-          </p>
+    <div className="flex min-h-dvh flex-col bg-background px-6 text-foreground">
+      <main className="mx-auto flex w-full max-w-[22rem] flex-1 flex-col justify-center py-12">
+        <div className="mb-10 flex items-center gap-2.5">
+          <span className="flex size-9 items-center justify-center rounded-lg bg-primary text-primary-foreground"><Leaf className="size-5" aria-hidden /></span>
+          <span className="text-[15px] font-semibold tracking-tight">Tulsi Admin</span>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {error && (
-            <div className="text-sm text-red-700 bg-red-50 border border-red-200 rounded-lg px-3 py-2">
-              {error}
-            </div>
-          )}
-          <div>
-            <label htmlFor="email" className="block text-sm font-medium text-foreground mb-2">
-              Email address
-            </label>
-            <input
-              id="email"
-              type="email"
-              autoComplete="username"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="admin@example.com"
-              required
-              className="w-full px-4 py-3 rounded-xl bg-white border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black transition"
-            />
-          </div>
+        <h1 className="text-2xl font-semibold tracking-tight">{needsCode ? 'Enter your code' : 'Sign in'}</h1>
+        <p className="mt-1.5 text-sm text-muted-foreground">
+          {needsCode ? 'Open the authenticator app on your phone.' : 'Welcome back. Use your admin account.'}
+        </p>
 
-          <div>
-            <label htmlFor="password" className="block text-sm font-medium text-foreground mb-2">
-              Password
-            </label>
-            <input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="••••••••"
-              required
-              className="w-full px-4 py-3 rounded-xl bg-white border border-gray-200 text-gray-900 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black transition"
-            />
-          </div>
+        <form onSubmit={submit} className="mt-8 space-y-5">
+          {error && <p role="alert" className="tone-danger rounded-md border px-3 py-2.5 text-sm">{error}</p>}
 
-          {needsCode && (
-            <div>
-              <label htmlFor="code" className="block text-sm font-medium text-foreground mb-2">
-                Code from your authenticator app
-              </label>
-              <input
+          {needsCode ? (
+            <div className="space-y-2">
+              <Label htmlFor="code">Code from your authenticator app</Label>
+              <Input
                 id="code"
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onChange={(event) => setCode(event.target.value)}
                 autoComplete="one-time-code"
                 autoFocus
                 required
-                className="w-full px-4 py-3 rounded-xl bg-white border border-gray-200 text-gray-900 focus:outline-none focus:ring-2 focus:ring-black/10 focus:border-black transition"
+                className={`${FIELD} tracking-widest`}
               />
-              <p className="mt-2 text-xs text-muted-foreground">No phone? Use one of your recovery codes.</p>
+              <p className="text-xs text-muted-foreground">No phone? Use one of your recovery codes.</p>
             </div>
+          ) : (
+            <>
+              <div className="space-y-2">
+                <Label htmlFor="email">Email</Label>
+                <Input
+                  id="email"
+                  type={process.env.NEXT_PUBLIC_LOCAL_LOGIN ? 'text' : 'email'}
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  value={email}
+                  onChange={(event) => setEmail(event.target.value)}
+                  required
+                  className={FIELD}
+                />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <div className="relative">
+                  <Input
+                    id="password"
+                    type={isPasswordShown ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                    className={`${FIELD} pr-11`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={isPasswordShown ? 'Hide password' : 'Show password'}
+                    onClick={() => setIsPasswordShown(!isPasswordShown)}
+                    className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    {isPasswordShown ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                  </button>
+                </div>
+              </div>
+            </>
           )}
 
-          <Button
-            type="submit"
-            disabled={isLoading}
-            className="w-full bg-black text-white hover:bg-black/90 rounded-xl h-11"
-          >
-            {isLoading ? 'Signing in...' : 'Sign in'}
+          <Button type="submit" disabled={isLoading} className="h-11 w-full">
+            {isLoading && <Loader2 className="animate-spin" aria-hidden />}
+            {isLoading ? 'Signing in…' : 'Sign in'}
           </Button>
+          {needsCode && <Button type="button" variant="ghost" className="w-full text-muted-foreground" onClick={goBack}><ArrowLeft /> Back</Button>}
         </form>
-
-        {/* Demo info */}
-        <div className="mt-6 p-4 rounded-xl bg-gray-50 border border-gray-200">
-          <p className="text-xs text-muted-foreground">
-            Use your admin email and password to continue.
-          </p>
-        </div>
-
-      </div>
+      </main>
+      <footer className="pb-6 text-center text-xs text-muted-foreground">© {new Date().getFullYear()} Tulsi</footer>
     </div>
   );
 }

@@ -72,7 +72,7 @@ export default function ShippingPage() {
   useEffect(() => {
     const loadCategories = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/categories?includeInactive=true&includeEmpty=true`);
+        const response = await apiFetch(`${API_BASE_URL}/api/categories/tree`);
         const result = await response.json();
         if (result.success && Array.isArray(result.data)) {
           setCategories(result.data);
@@ -317,7 +317,7 @@ export default function ShippingPage() {
   return (
     <div className="space-y-6">
         <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-semibold text-foreground">Shipping and Delivery</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-foreground">Shipping and Delivery</h1>
           <p className="text-muted-foreground text-sm">Manage delivery zones and per-phase shipping rules</p>
         </div>
 
@@ -566,7 +566,7 @@ export default function ShippingPage() {
                       </SelectContent>
                     </Select>
                   </div>
-                  {scheduleError && <div className="text-xs text-red-700">{scheduleError}</div>}
+                  {scheduleError && <div className="text-xs text-destructive">{scheduleError}</div>}
                 </div>
               </div>
             </div>

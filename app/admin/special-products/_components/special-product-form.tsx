@@ -324,7 +324,7 @@ export default function SpecialProductForm({
             </Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">
               {mode === 'edit' ? 'Edit Special Product' : 'Add Special Product'}
             </h1>
             <p className="text-muted-foreground text-sm mt-1">

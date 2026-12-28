@@ -212,7 +212,7 @@ export default function EditSpecialCategoryPage() {
             </Link>
           </Button>
           <div>
-            <h1 className="text-3xl font-semibold text-foreground">Edit Special Category</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Edit Special Category</h1>
             <p className="text-muted-foreground text-sm mt-1">Update category details and labels</p>
           </div>
         </div>
