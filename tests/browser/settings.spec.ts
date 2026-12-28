@@ -86,6 +86,25 @@ test('shop details: change and see them again', async ({ page }) => {
   expect((await practice.rows('store_settings'))[0]).toMatchObject({ store_name: 'Tulsi Practice', tax_rate: 12, smtp_password: 'x' });
 });
 
+test('private shop link: make one, copy it, close all', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await logIn(page);
+  await page.goto('/admin/settings');
+  await page.getByRole('button', { name: 'Make a private link' }).click();
+  const link = await page.getByRole('textbox', { name: 'Private link' }).inputValue();
+  expect(link).toMatch(/^http:\/\/localhost:\d+\/preview#[\w-]{43}$/);
+  await expect(page.getByRole('link', { name: 'Open the shop' })).toHaveAttribute('href', link);
+  await page.getByRole('button', { name: 'Copy link' }).click();
+  await toast(page, 'Link copied');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(link);
+  await page.getByRole('button', { name: 'Close', exact: true }).click();
+  expect(await practice.rows('preview_links')).toHaveLength(1);
+  await page.getByRole('button', { name: 'Close all links' }).click();
+  await page.getByRole('button', { name: 'Yes, close them' }).click();
+  await toast(page, 'All private links are closed');
+  expect(await practice.rows('preview_links')).toHaveLength(0);
+});
+
 test('mail server: a test mail is sent', async ({ page }) => {
   await logIn(page);
   await page.goto('/admin/settings');

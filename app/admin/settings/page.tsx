@@ -12,6 +12,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
 import { MyLogin } from '@/components/admin/my-login';
+import { PreviewLink } from '@/components/admin/preview-link';
 import { TeamLogins } from '@/components/admin/team-logins';
 import { TwoStepLogin } from '@/components/admin/two-step-login';
 import { useIsOwner } from '@/lib/admin-role';
@@ -477,6 +478,7 @@ function ShopSettings() {
               {(id) => <Switch id={id} checked={form.maintenanceEnabled} onCheckedChange={handleMaintenanceToggle} disabled={isLoading} />}
             </Row>
             <Row label="Maintenance message">{(id) => <Textarea id={id} rows={3} value={form.maintenanceMessage} onChange={(event) => handleChange('maintenanceMessage', event.target.value)} disabled={isLoading} />}</Row>
+            <Row label="See the closed shop">{() => <PreviewLink />}</Row>
           </Section>
         </div>
       </div>
