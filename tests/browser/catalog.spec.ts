@@ -435,24 +435,52 @@ test('coupons: several at once', async ({ page }) => {
   expect(all.find(({ code }) => code === 'TEN')?.status).toBe('active');
 });
 
+test('welcome offer: attach an existing coupon, or one that was just made', async ({ page }) => {
+  await practice.sql("insert into coupons (code, discount_type, discount_value, expiry_date, status) values ('OLDIE', 'fixed', 2, '2020-01-01', 'active'), ('SPRING', 'percentage', 12, '2099-01-31T12:00:00Z', 'active')");
+  await page.goto('/admin/welcome-offer');
+  await page.getByRole('button', { name: 'Choose a coupon' }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose a coupon' });
+  await expect(picker.getByRole('radio', { name: 'OLDIE' })).toBeDisabled();
+  await picker.getByLabel('Search coupons').fill('spr');
+  await expect(picker.getByRole('radio')).toHaveCount(1);
+  await picker.getByRole('radio', { name: 'SPRING' }).check();
+  await expect(picker).toContainText('SPRING itself keeps working for everyone');
+  await picker.getByRole('button', { name: 'Use this coupon' }).click();
+  await confirm(page, 'Use this coupon');
+  await toast(page, 'The pop-up uses SPRING');
+  await expect(page.getByRole('region', { name: 'Coupon' })).toContainText('12% off');
+  await expect(page.getByRole('figure', { name: 'How visitors see it' })).toContainText('12% off');
+  await expect(page.getByRole('figure', { name: 'How visitors see it' })).toContainText('Valid until 31 January 2099');
+  const [{ coupon_id: id }] = await practice.rows('welcome_offer');
+  expect(await practice.row('coupons', id)).toMatchObject({ code: 'SPRING', is_personal: false });
+
+  await page.getByRole('button', { name: 'Change coupon' }).click();
+  await picker.getByRole('button', { name: 'Make a new coupon' }).click();
+  await page.getByRole('button', { name: 'Create Coupon' }).click();
+  await confirm(page, 'Add coupon');
+  await toast(page, 'The pop-up uses this code');
+  await expect(page.getByRole('region', { name: 'Coupon' })).toContainText('WELCOME');
+});
+
 test('welcome offer: make the code, switch it on and off, see and remove subscribers', async ({ page }) => {
   await page.goto('/admin/welcome-offer');
-  const popup = page.getByRole('region', { name: 'Pop-up' });
-  await popup.getByRole('switch').click();
-  await toast(page, 'First make or choose the code');
-  await page.getByRole('button', { name: 'Make welcome code' }).click();
+  const shopSwitch = page.getByRole('switch', { name: 'Pop-up in the shop' });
+  await shopSwitch.click();
+  await toast(page, 'First choose the coupon');
+  await page.getByRole('button', { name: 'Make a new coupon' }).click();
   await expect(page.getByLabel('Discount Value')).toHaveValue('5');
   await expect(page.getByLabel('Minimum Order')).toHaveValue('40');
   await expect(page.getByLabel('Valid for (days)')).toHaveValue('30');
   await page.getByRole('button', { name: 'Create Coupon' }).click();
   await confirm(page, 'Add coupon');
   await toast(page, 'The pop-up uses this code');
-  await expect(popup).toContainText('WELCOME · 5%');
-  await popup.getByRole('button', { name: 'Edit pop-up' }).click();
+  await expect(page.getByRole('region', { name: 'Coupon' })).toContainText('WELCOME');
+  await page.getByRole('button', { name: 'Edit text' }).click();
   await page.getByLabel('Title').fill('Hello there');
   await page.getByRole('button', { name: 'Save' }).click();
   await toast(page, 'Welcome offer saved');
-  await popup.getByRole('switch').click();
+  await expect(page.getByRole('figure', { name: 'How visitors see it' })).toContainText('Hello there');
+  await shopSwitch.click();
   await confirm(page, 'Switch on');
   await toast(page, 'Pop-up switched on');
   expect((await practice.rows('welcome_offer'))[0]).toMatchObject({ is_active: true, title: 'Hello there' });
@@ -472,7 +500,7 @@ test('welcome offer: make the code, switch it on and off, see and remove subscri
   await expect(row(page, 'one@mail.test')).toHaveCount(0);
   const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download newsletter list' }).click()]);
   expect(file.suggestedFilename()).toBe('newsletter.csv');
-  await popup.getByRole('switch').click();
+  await shopSwitch.click();
   await confirm(page, 'Switch off');
   await toast(page, 'Pop-up switched off');
 });

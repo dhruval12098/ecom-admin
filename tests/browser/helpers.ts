@@ -95,7 +95,9 @@ export const row = (page: Page, text: string) => page.locator('main').getByRole(
 /** Goes to the next step of a form. A second press right after it is ignored there, as part of a double click, so this waits a moment. */
 export const nextStep = async (page: Page) => {
   const now = page.locator('[aria-current=step]');
-  const before = await now.innerText();
+  const before = (await now.textContent())!;
+  // The form ignores a click within 0.4 s after the last step, so that a double click never saves.
+  await page.waitForTimeout(450);
   await page.getByRole('button', { name: 'Next' }).click();
   await expect(now).not.toHaveText(before);
   await page.waitForTimeout(450);

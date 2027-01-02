@@ -72,6 +72,13 @@ export const sendCoupon = async (method: 'POST' | 'PUT' | 'DELETE', draft: { id?
   return result.data as Coupon;
 };
 
+/** Whether a code works now, in one word. */
+export const stateOf = (coupon: Coupon) => {
+  if (coupon.status !== 'active') return 'inactive';
+  if (coupon.expiry_date && new Date(coupon.expiry_date) < new Date()) return 'expired';
+  return coupon.starts_at && new Date(coupon.starts_at) > new Date() ? 'scheduled' : 'active';
+};
+
 const euro = (value: number | string) => `€${Number(value).toFixed(2)}`;
 const day = (moment: string) => new Date(moment).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 export const valueOf = (type: string, value: number | string) => (type === 'fixed' ? euro(value) : `${Number(value)}%`);

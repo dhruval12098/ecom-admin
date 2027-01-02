@@ -12,17 +12,11 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/hooks/use-toast';
-import { draftOf, newCoupon, rulesOf, sendCoupon, validityOf, valueOf, type Coupon, type CouponDraft } from '@/lib/coupons';
+import { draftOf, newCoupon, rulesOf, sendCoupon, stateOf, validityOf, valueOf, type Coupon, type CouponDraft } from '@/lib/coupons';
 import { showError } from '@/lib/show-error';
 import { useApi } from '@/lib/use-api';
 
 const NONE: Coupon[] = [];
-const isOver = ({ expiry_date: end }: Coupon) => Boolean(end && new Date(end) < new Date());
-const stateOf = (coupon: Coupon) => {
-  if (coupon.status !== 'active') return 'inactive';
-  if (isOver(coupon)) return 'expired';
-  return coupon.starts_at && new Date(coupon.starts_at) > new Date() ? 'scheduled' : 'active';
-};
 const plural = (count: number) => `${count} coupon${count === 1 ? '' : 's'}`;
 
 /** The list of codes. `open`: the address of one code, or of a new one, opens its window at once. */

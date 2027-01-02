@@ -1,7 +1,9 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
-import { Download, Pencil, Plus, Search } from 'lucide-react';
+import { Download, Pencil, Plus, Search, TicketPercent } from 'lucide-react';
+import { CouponPicker } from './_components/coupon-picker';
+import { PopupExample, type Shown } from './_components/popup-example';
 import { CouponDialog, useCategoryNames } from '@/components/admin/coupon-dialog';
 import { Pager } from '@/components/admin/pager';
 import { StatusBadge } from '@/components/admin/status-badge';
@@ -17,12 +19,12 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/hooks/use-toast';
 import { API_BASE_URL, apiFetch } from '@/lib/api-client';
-import { draftOf, newWelcomeCoupon, rulesOf, validityOf, valueOf, type Coupon, type CouponDraft } from '@/lib/coupons';
+import { draftOf, newWelcomeCoupon, rulesOf, stateOf, validityOf, valueOf, type Coupon, type CouponDraft } from '@/lib/coupons';
 import { downloadCsv } from '@/lib/reports';
 import { showError } from '@/lib/show-error';
 import { useApi, useSettled } from '@/lib/use-api';
 
-type Offer = { is_active: boolean; is_running: boolean; coupon_id: number | null; title: string; message: string | null };
+type Offer = { is_active: boolean; is_running: boolean; coupon_id: number | null; title: string; message: string | null; shown: Shown | null; totals: { subscribers: number; codes: number; used: number } };
 type Person = {
   email: string; subscriber_id: number | null; source: 'newsletter' | 'account'; joined_at: string;
   code: string | null; expires_at: string | null; sent_at: string | null; is_used: boolean;
@@ -48,7 +50,7 @@ const ask = async (method: string, path: string, body?: object) => {
   return result.data;
 };
 
-function OfferDialog({ offer, coupons, onClose, onSave }: { offer: Offer; coupons: Coupon[]; onClose: () => void; onSave: (offer: Offer) => Promise<boolean> }) {
+function OfferDialog({ offer, onClose, onSave }: { offer: Offer; onClose: () => void; onSave: (offer: Offer) => Promise<boolean> }) {
   const [draft, setDraft] = useState(offer);
   const [isBusy, setIsBusy] = useState(false);
   const submit = async (event: FormEvent) => {
@@ -61,18 +63,9 @@ function OfferDialog({ offer, coupons, onClose, onSave }: { offer: Offer; coupon
       <DialogContent onInteractOutside={(event) => event.preventDefault()}>
         <form onSubmit={submit} className="space-y-5">
           <DialogHeader>
-            <DialogTitle>Edit the pop-up</DialogTitle>
-            <DialogDescription>The discount and its conditions are added by themselves.</DialogDescription>
+            <DialogTitle>Edit the text</DialogTitle>
+            <DialogDescription>The discount and its conditions come from the coupon and are added by themselves.</DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="offer-coupon">Code</Label>
-            <Select value={draft.coupon_id ? String(draft.coupon_id) : undefined} onValueChange={(id) => setDraft({ ...draft, coupon_id: Number(id) })}>
-              <SelectTrigger id="offer-coupon" className="w-full"><SelectValue placeholder="Choose a personal code" /></SelectTrigger>
-              <SelectContent>
-                {coupons.map((coupon) => <SelectItem key={coupon.id} value={String(coupon.id)}>{coupon.code} · {valueOf(coupon.discount_type, coupon.discount_value)}</SelectItem>)}
-              </SelectContent>
-            </Select>
-          </div>
           <div className="space-y-2">
             <Label htmlFor="offer-title">Title</Label>
             <Input id="offer-title" required maxLength={80} value={draft.title} onChange={(event) => setDraft({ ...draft, title: event.target.value })} />
@@ -96,6 +89,7 @@ export default function WelcomeOfferPage() {
   const { data: coupons = NO_COUPONS, reload: reloadCoupons } = useApi<Coupon[]>('/api/coupons');
   const { nameOf } = useCategoryNames();
   const [isEditing, setIsEditing] = useState(false);
+  const [isPicking, setIsPicking] = useState(false);
   const [codeDraft, setCodeDraft] = useState<CouponDraft | null>(null);
 
   const [search, setSearch] = useState('');
@@ -107,7 +101,6 @@ export default function WelcomeOfferPage() {
   const { data: list = NONE, error, isLoading, reload } = useApi<People>(`/api/newsletter?${filter}&page=${page}&pageSize=${PAGE_SIZE}`);
 
   const coupon = coupons.find(({ id }) => Number(id) === Number(offer?.coupon_id));
-  const personal = coupons.filter((item) => item.is_personal);
   const onPage = list.people.flatMap(({ subscriber_id: id }) => (id ? [id] : []));
   const isPageChosen = onPage.length > 0 && onPage.every((id) => chosen.has(id));
   const tick = (ids: number[], isOn: boolean) => setChosen((old) => new Set(isOn ? [...old, ...ids] : [...old].filter((id) => !ids.includes(id))));
@@ -132,12 +125,23 @@ export default function WelcomeOfferPage() {
   };
   const switchOffer = async (isActive: boolean) => {
     if (!offer) return;
-    if (isActive && !coupon) return showError('Not switched on', 'First make or choose the code that customers get.');
+    if (isActive && !coupon) return showError('Not switched on', 'First choose the coupon that customers get.');
     const isSure = await askFirst({
       title: `Switch the pop-up ${isActive ? 'on' : 'off'}?`, yes: isActive ? 'Switch on' : 'Switch off',
       text: isActive ? 'New visitors of the shop see it within two minutes.' : 'The pop-up disappears and no new codes are sent. Codes that customers already have keep working.'
     });
     if (isSure) await save({ ...offer, is_active: isActive }, isActive ? 'Pop-up switched on' : 'Pop-up switched off');
+  };
+  const attach = async (next: Coupon) => {
+    if (!offer) return false;
+    const isSure = await askFirst({
+      title: `Use ${next.code} for the welcome offer?`, yes: 'Use this coupon',
+      text: 'Customers who join from now on get this discount. Codes that were already sent do not change.',
+      changes: [`${valueOf(next.discount_type, next.discount_value)} off`, validityOf(next), ...rulesOf(next, nameOf)]
+    });
+    if (!isSure || !(await save({ ...offer, coupon_id: next.id }, `The pop-up uses ${next.code}`))) return false;
+    setIsPicking(false);
+    return true;
   };
   /** A new welcome code is used by the pop-up at once. */
   const codeSaved = async (saved: Coupon) => {
@@ -158,7 +162,7 @@ export default function WelcomeOfferPage() {
       const { removed } = await ask('POST', '/api/newsletter/remove', { ids: [...chosen] });
       toast({ title: `${removed} removed from the newsletter` });
       setChosen(new Set());
-      await reload();
+      await Promise.all([reload(), reloadOffer()]);
     } catch (problem) {
       showError('Not removed', problem);
     } finally {
@@ -190,35 +194,74 @@ export default function WelcomeOfferPage() {
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">Welcome Offer</h1>
           <p className="mt-1 text-sm text-muted-foreground">New customers join the newsletter or make an account, and get their own code by email</p>
         </div>
-        {offer && !coupon && <Button onClick={() => setCodeDraft(newWelcomeCoupon())}><Plus /> Make welcome code</Button>}
-      </div>
-
-      <section aria-label="Pop-up" className="rounded-lg border border-border bg-card p-5">
-        {!offer ? (offerError ? <p role="alert" className="text-sm">This could not be loaded: {offerError}</p> : <Skeleton className="h-20 w-full" />) : (
-          <div className="grid gap-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto]">
-            <div>
-              <h2 className="text-sm font-semibold">Pop-up in the shop</h2>
-              <p className="mt-2 text-sm font-medium">{offer.title}</p>
-              {offer.message && <p className="mt-1 text-sm text-muted-foreground">{offer.message}</p>}
-              <Button variant="outline" size="sm" className="mt-3" onClick={() => setIsEditing(true)}><Pencil /> Edit pop-up</Button>
-            </div>
-            <div>
-              <h2 className="text-sm font-semibold">Code</h2>
-              {coupon ? (
-                <>
-                  <p className="mt-2 text-sm font-medium">{coupon.code} · {valueOf(coupon.discount_type, coupon.discount_value)}</p>
-                  <p className="mt-1 text-sm text-muted-foreground">{[validityOf(coupon), ...rulesOf(coupon, nameOf)].join(' · ')}</p>
-                  <Button variant="outline" size="sm" className="mt-3" onClick={() => setCodeDraft(draftOf(coupon))}><Pencil /> Edit code</Button>
-                </>
-              ) : <p className="mt-2 text-sm text-muted-foreground">There is no code yet.</p>}
-            </div>
-            <div className="flex items-start gap-3">
-              <StatusBadge tone={offer.is_running ? 'success' : offer.is_active ? 'warning' : 'neutral'}>{offer.is_running ? 'on' : offer.is_active ? 'code not active' : 'off'}</StatusBadge>
-              <Switch aria-label="Pop-up in the shop" checked={offer.is_active} onCheckedChange={switchOffer} />
-            </div>
+        {offer && (
+          <div className="flex items-center gap-3 rounded-lg border border-border bg-card px-4 py-2.5">
+            <span className="text-sm font-medium">Pop-up in the shop</span>
+            <StatusBadge tone={offer.is_running ? 'success' : offer.is_active ? 'warning' : 'neutral'}>{offer.is_running ? 'on' : offer.is_active ? 'coupon not active' : 'off'}</StatusBadge>
+            <Switch aria-label="Pop-up in the shop" checked={offer.is_active} onCheckedChange={switchOffer} />
           </div>
         )}
-      </section>
+      </div>
+
+      {!offer ? (offerError ? <p role="alert" className="rounded-lg border border-border bg-card p-5 text-sm">This could not be loaded: {offerError}</p> : <Skeleton className="h-96 w-full" />) : (
+        <div className="grid gap-5 lg:grid-cols-2">
+          <div className="flex min-w-0 flex-col gap-5">
+            <dl className="grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-card">
+              {[['Newsletter', offer.totals.subscribers], ['Codes given', offer.totals.codes], ['Codes used', offer.totals.used]].map(([label, count]) => (
+                <div key={label} className="px-4 py-3.5">
+                  <dt className="text-xs text-muted-foreground">{label}</dt>
+                  <dd className="mt-1 text-xl font-semibold tabular-nums text-foreground">{count}</dd>
+                </div>
+              ))}
+            </dl>
+
+            <section aria-label="Coupon" className="rounded-lg border border-border bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">Coupon</h2>
+                {coupon && (
+                  <div className="flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setCodeDraft(draftOf(coupon))}><Pencil /> Edit coupon</Button>
+                    <Button variant="outline" size="sm" onClick={() => setIsPicking(true)}><TicketPercent /> Change coupon</Button>
+                  </div>
+                )}
+              </div>
+              {coupon ? (
+                <>
+                  <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span className="break-all text-lg font-semibold text-foreground">{coupon.code}</span>
+                    <span className="text-lg tabular-nums text-foreground">{valueOf(coupon.discount_type, coupon.discount_value)} off</span>
+                    <StatusBadge>{stateOf(coupon)}</StatusBadge>
+                  </div>
+                  <ul className="mt-3 flex flex-wrap gap-1.5">
+                    {[validityOf(coupon), ...rulesOf(coupon, nameOf)].map((rule) => <li key={rule} className="rounded-md border border-border bg-muted px-2 py-1 text-xs text-foreground">{rule}</li>)}
+                  </ul>
+                  <p className="mt-3 text-xs text-muted-foreground">
+                    Each new customer gets a personal copy that only works with their own email address.{coupon.is_personal ? '' : ` ${coupon.code} itself keeps working for everyone who knows it.`}
+                  </p>
+                </>
+              ) : (
+                <div className="mt-3 rounded-lg border border-dashed border-border px-4 py-6 text-center">
+                  <p className="text-sm text-muted-foreground">Choose the discount that new customers get.</p>
+                  <div className="mt-4 flex flex-wrap justify-center gap-2">
+                    <Button onClick={() => setIsPicking(true)}><TicketPercent /> Choose a coupon</Button>
+                    <Button variant="outline" onClick={() => setCodeDraft(newWelcomeCoupon())}><Plus /> Make a new coupon</Button>
+                  </div>
+                </div>
+              )}
+            </section>
+
+            <section aria-label="Text" className="flex-1 rounded-lg border border-border bg-card p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-sm font-semibold">Text</h2>
+                <Button variant="outline" size="sm" onClick={() => setIsEditing(true)}><Pencil /> Edit text</Button>
+              </div>
+              <p className="mt-3 break-words text-sm font-medium">{offer.title}</p>
+              <p className="mt-1 break-words text-sm text-muted-foreground">{offer.message || 'No extra text.'}</p>
+            </section>
+          </div>
+          <PopupExample title={offer.title} message={offer.message} shown={offer.shown} />
+        </div>
+      )}
 
       <section aria-label="Subscribers" className="overflow-hidden rounded-lg border border-border bg-card">
         {chosen.size > 0 ? (
@@ -273,7 +316,13 @@ export default function WelcomeOfferPage() {
         <Pager page={page} pageSize={PAGE_SIZE} total={list.total} onPage={(next) => { setPage(next); setChosen(new Set()); }} />
       </section>
 
-      {isEditing && offer && <OfferDialog offer={offer} coupons={personal} onClose={() => setIsEditing(false)} onSave={save} />}
+      {isEditing && offer && <OfferDialog offer={offer} onClose={() => setIsEditing(false)} onSave={save} />}
+      {isPicking && offer && (
+        <CouponPicker
+          coupons={coupons} chosenId={offer.coupon_id} nameOf={nameOf} onClose={() => setIsPicking(false)} onUse={attach}
+          onNew={() => { setIsPicking(false); setCodeDraft(newWelcomeCoupon()); }}
+        />
+      )}
       {codeDraft && <CouponDialog key={codeDraft.id ?? 'new'} start={codeDraft} onClose={() => setCodeDraft(null)} onDone={codeSaved} />}
     </div>
   );
