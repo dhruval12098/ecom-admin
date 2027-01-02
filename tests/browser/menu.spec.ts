@@ -10,7 +10,7 @@ test('menu: grouped by use, and the group of the page is marked', async ({ page 
   await logIn(page);
   await page.goto('/admin/coupons');
   await expect(menu(page).getByRole('region')).toHaveCount(5);
-  await expect(menu(page).getByRole('region', { name: 'Prices & Delivery' }).getByRole('link')).toHaveText(['Pricing', 'Coupons', 'Shipping']);
+  await expect(menu(page).getByRole('region', { name: 'Masters' }).getByRole('link')).toHaveText(['Categories', 'Subcategories', 'Special Categories', 'Inventory', 'VAT Rates', 'Shipping']);
   await expect(menu(page).locator('[aria-current="page"]')).toHaveText('Coupons');
   // Pages without a link of their own belong to "Content".
   await page.goto('/admin/about/founders');
@@ -20,7 +20,7 @@ test('menu: grouped by use, and the group of the page is marked', async ({ page 
 test('menu: a group folds, stays folded after a reload, and opens when you go there', async ({ page }) => {
   await logIn(page);
   await page.goto('/admin/dashboard');
-  const group = menu(page).getByRole('button', { name: 'Products' });
+  const group = menu(page).getByRole('button', { name: 'Masters' });
   const link = menu(page).getByRole('link', { name: 'Inventory' });
   await group.click();
   await expect(group).toHaveAttribute('aria-expanded', 'false');
@@ -69,9 +69,12 @@ test('menu: stays in place from page to page, without a new login check', async 
     await menu(page).getByRole('link', { name, exact: true }).click();
     await expect(menu(page).locator('[aria-current="page"]')).toHaveText(name);
     await expect(page.locator('.admin-sidebar-skeleton')).toHaveCount(0);
+    // The menu line is marked at once; the page itself may come a moment later.
+    if (name === 'Settings') await expect(page.getByRole('heading', { name: 'Maintenance mode' })).toBeVisible();
   }
   await expect(menu(page)).toHaveAttribute('data-mark', 'same');
-  expect(checks.length).toBe(1);
+  // Once for the menu, and once by Settings, which shows whether the two-step login is on.
+  expect(checks.length).toBe(2);
 });
 
 test('menu: opening and closing does not stutter on a long page', async ({ page }, info) => {

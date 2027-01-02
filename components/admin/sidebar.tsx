@@ -22,11 +22,14 @@ const FIRST: Record<string, string[]> = {
   '/admin/reviews': ['/api/product-reviews/admin?page=1&limit=10&search='],
   '/admin/products': ['/api/products/list', '/api/categories/tree'],
   '/admin/categories': ['/api/categories/tree'],
+  '/admin/subcategories': ['/api/categories/tree', '/api/products/list'],
+  '/admin/home-sections': ['/api/homepage-sections/overview'],
   '/admin/inventory': ['/api/products/stock'],
   '/admin/special-products': ['/api/special-products'],
   '/admin/special-categories': ['/api/special-categories'],
   '/admin/pricing': ['/api/scheduled-pricing', '/api/special-products'],
   '/admin/coupons': ['/api/coupons'],
+  '/admin/vat-rates': ['/api/vat-rates'],
   '/admin/docs': ['/api/docs'],
   '/admin/settings': ['/api/settings']
 };

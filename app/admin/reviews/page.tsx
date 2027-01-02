@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { showError } from '@/lib/show-error';
 import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
+import { askFirst } from '@/components/ui/ask-first';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Search, Trash2 } from 'lucide-react';
@@ -151,8 +152,8 @@ export default function ReviewsPage() {
                           variant="outline"
                           size="sm"
                           className="text-destructive hover:text-destructive/80"
-                          onClick={() => {
-                            if (window.confirm('Delete this review?')) changeReview(review.id, { method: 'DELETE' }, 'Review deleted');
+                          onClick={async () => {
+                            if (await askFirst({ title: 'Delete this review?', text: 'This cannot be undone. To only take it off the shop, choose Hide.', yes: 'Delete', isDanger: true })) changeReview(review.id, { method: 'DELETE' }, 'Review deleted');
                           }}
                         >
                           <Trash2 className="w-4 h-4" />

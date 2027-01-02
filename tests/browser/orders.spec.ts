@@ -14,7 +14,7 @@ test('orders: search, filter, open', async ({ page }) => {
   await page.getByRole('textbox', { name: 'Search orders' }).fill('lee');
   await expect(page.locator('main tbody tr')).toHaveCount(1);
   await page.getByRole('textbox', { name: 'Search orders' }).fill('');
-  await page.getByRole('combobox').first().click();
+  await page.locator('main').getByRole('combobox').first().click();
   await page.getByRole('option', { name: 'Pending' }).click();
   await expect(page.locator('main tbody tr')).toHaveCount(1);
   await row(page, 'Kim Buyer').getByRole('link', { name: 'View' }).click();
@@ -28,6 +28,7 @@ test('order: every status step is saved, written in the timeline and mailed', as
   for (const status of ['Confirmed', 'Preparing', 'Out for Delivery', 'Delivered']) {
     await choose(page, 'Update Status', status);
     await page.getByRole('button', { name: 'Save Status' }).click();
+    await confirm(page, 'Change status');
     await toast(page, 'Status updated');
     // The message of the step before may still be on the screen.
     await expect.poll(async () => (await orderOf('Kim Buyer')).status.toLowerCase()).toBe(status.toLowerCase());
@@ -45,6 +46,10 @@ test('order: cancelling gives the stock back', async ({ page }) => {
   await page.goto(`/admin/orders/${order.id}`);
   await choose(page, 'Update Status', 'Cancelled');
   await page.getByRole('button', { name: 'Save Status' }).click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel', exact: true }).click();
+  expect((await orderOf('Kim Buyer')).status.toLowerCase()).toBe('pending');
+  await page.getByRole('button', { name: 'Save Status' }).click();
+  await confirm(page, 'Yes, cancel the order');
   await toast(page, 'Status updated');
   expect((await practice.row('products', 1))!.stock_quantity).toBe(before + promised);
 });
@@ -90,13 +95,32 @@ test('order: a refused change tells why', async ({ page, allow }) => {
   await expect(page.getByRole('button', { name: 'Download Invoice' })).toBeEnabled();
 });
 
-test('cash order: delete', async ({ page }) => {
+test('a finished order can be archived and put back, an open one cannot', async ({ page }) => {
+  const order = await orderOf('Lee Second');
+  await practice.sql(`update orders set status = 'Delivered' where id = ${order.id}`);
   await page.goto('/admin/orders');
-  await page.getByRole('tab', { name: 'COD Orders' }).click();
-  await row(page, 'Lee Second').getByRole('button', { name: 'Delete' }).click();
-  await confirm(page, 'Delete');
-  await toast(page, 'COD order deleted');
-  expect(await orderOf('Lee Second')).toBeUndefined();
+  await expect(row(page, 'Kim Buyer').getByRole('button', { name: 'Archive' })).toHaveCount(0);
+  await row(page, 'Lee Second').getByRole('button', { name: 'Archive' }).click();
+  await confirm(page, 'Archive');
+  await toast(page, 'Order archived');
+  await expect(row(page, 'Lee Second')).toHaveCount(0);
+  await page.getByRole('tab', { name: 'Archived' }).click();
+  await row(page, 'Lee Second').getByRole('button', { name: 'Put back' }).click();
+  await toast(page, 'Order is back in the list');
+  await page.getByRole('tab', { name: 'All Orders' }).click();
+  await expect(row(page, 'Lee Second')).toBeVisible();
+});
+
+test('an order that the rules refuse tells why', async ({ page, allow }) => {
+  allow(/^409/);
+  const order = await orderOf('Card Payer');
+  await page.goto(`/admin/orders/${order.id}`);
+  await expect(page.getByText(/Including 6% VAT/)).toBeVisible();
+  await choose(page, 'Update Status', 'Cancelled');
+  await page.getByRole('button', { name: 'Save Status' }).click();
+  await confirm(page, 'Yes, cancel the order');
+  await toast(page, /Use the Refund button/);
+  expect((await orderOf('Card Payer')).status.toLowerCase()).toBe('confirmed');
 });
 
 test('customers, payments and reports show the same money', async ({ page }) => {

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, ArrowRight, Check } from 'lucide-react';
 import { StatusBadge } from '@/components/admin/status-badge';
+import { VatRateSelect } from '@/components/admin/vat-rate-select';
+import { askFirst } from '@/components/ui/ask-first';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -16,6 +18,7 @@ import type { CategoryNode } from '@/lib/product-list';
 import { showError } from '@/lib/show-error';
 import { useApi } from '@/lib/use-api';
 import { cn } from '@/lib/utils';
+import { includedVat, rateName, useVatRates, type VatRate } from '@/lib/vat';
 import { mainOf, oldPrice, saveProduct, type ProductForm as Form, type Saved } from './product-data';
 import { ProductReview } from './product-review';
 import { ProductPictures } from './product-pictures';
@@ -57,6 +60,23 @@ const missingIn = (form: Form) => {
   ].filter((item) => item !== false);
 };
 
+/** What customers will notice of this save. Nothing for a product that is and stays hidden. */
+const visibleChanges = (before: Form, after: Form, isNew: boolean, rateOf: (id: string) => VatRate | undefined) => {
+  const isShown = after.status === 'active';
+  if (!isShown && (isNew || before.status !== 'active')) return [];
+  if (!isShown) return ['Customers no longer see it.'];
+  const priceOf = (form: Form) => Number(form.hasVariants && form.variants.length ? mainOf(form).price : form.price);
+  const named = (variants: Form['variants']) => variants.map(({ name, price }) => `${name} ${formatCurrency(Number(price))}`).join(', ');
+  const [old, now] = [priceOf(before), priceOf(after)];
+  const [oldRate, rate] = [rateOf(before.vatRate), rateOf(after.vatRate)];
+  if (isNew || before.status !== 'active') return ['Customers can see and buy it at once.', `Price: ${formatCurrency(now)}${rate ? `, including ${Number(rate.percentage)}% VAT` : ''}`];
+  return [
+    old !== now && `Price: ${formatCurrency(old)} → ${formatCurrency(now)}`,
+    old === now && after.hasVariants && named(before.variants) !== named(after.variants) && `Variants: ${named(after.variants)}`,
+    oldRate && rate && oldRate !== rate && `VAT: ${rateName(oldRate)} → ${rateName(rate)}`
+  ].filter((line) => line !== false && line !== undefined);
+};
+
 /** Adding and changing a product: the same four steps, the same fields, the same rules. */
 export function ProductForm({ start, known }: { start: Form; known: Saved }) {
   const isNew = !known.id;
@@ -70,10 +90,9 @@ export function ProductForm({ start, known }: { start: Form; known: Saved }) {
   const fields = useRef<HTMLDivElement>(null);
   const movedAt = useRef(0);
   const freeId = useId();
-  const taxId = useId();
   const { data: categories = NO_CATEGORIES } = useApi<CategoryNode[]>('/api/categories/tree');
-  const { data: settings } = useApi<{ tax_rate: number | null }>('/api/settings');
-  const shopTax = String(settings?.tax_rate ?? 5);
+  const { rateOf } = useVatRates();
+  const rate = rateOf(form.vatRate);
 
   const change = (part: Partial<Form>) => setForm((old) => ({ ...old, ...part }));
   const category = useMemo(() => categories.find(({ id }) => String(id) === form.category), [categories, form.category]);
@@ -113,6 +132,16 @@ export function ProductForm({ start, known }: { start: Form; known: Saved }) {
       movedAt.current = Date.now();
       setStep(missing[0].step);
       return;
+    }
+    const changes = visibleChanges(start, next, isNew, rateOf);
+    if (changes.length) {
+      const isPublishing = status === 'active' && (isNew || start.status !== 'active');
+      const isHiding = status !== 'active';
+      const isSure = await askFirst({
+        title: isPublishing ? `Publish ${next.name}?` : isHiding ? `Take ${next.name} out of the shop?` : `Change ${next.name} in the shop?`,
+        changes, yes: isPublishing ? 'Publish' : isHiding ? 'Move to draft' : 'Save changes'
+      });
+      if (!isSure) return;
     }
     setIsSaving(true);
     try {
@@ -223,7 +252,7 @@ export function ProductForm({ start, known }: { start: Form; known: Saved }) {
             <Panel title="What does it cost?" hint={hasPrices ? 'The price and stock come from the variants below. The main variant gives the price in lists.' : undefined}>
               {!hasPrices && (
                 <div className="grid gap-4 sm:grid-cols-3">
-                  <Field label="Base Price (€)" hint="What the customer pays.">
+                  <Field label="Base Price (€)" hint={rate && Number(form.price) > 0 ? `What the customer pays. It includes ${formatCurrency(includedVat(Number(form.price), Number(rate.percentage)))} VAT.` : 'What the customer pays, with VAT in it.'}>
                     {(id) => <Input id={id} type="number" min={0} step="0.01" value={form.price} onChange={(event) => change({ price: event.target.value })} placeholder="0.00" />}
                   </Field>
                   <Field label="Discount (%)" hint={crossedOut ? `Shown as ${formatCurrency(crossedOut)}, crossed out.` : 'Shows a higher price, crossed out.'}>
@@ -244,19 +273,14 @@ export function ProductForm({ start, known }: { start: Form; known: Saved }) {
                 <label htmlFor={freeId} className="text-[13px] font-medium">Free shipping</label>
                 <Switch id={freeId} checked={form.isFree} onCheckedChange={(isFree) => change({ isFree })} />
               </div>
-              <div className="flex items-center justify-between gap-4">
-                <div>
-                  <label htmlFor={taxId} className="text-[13px] font-medium">Own VAT rate</label>
-                  {!form.hasOwnTax && <p className="text-xs text-muted-foreground">Uses the rate of the shop: {shopTax}%.</p>}
-                </div>
-                <Switch id={taxId} checked={form.hasOwnTax} onCheckedChange={(hasOwnTax) => change({ hasOwnTax, tax: form.tax || shopTax })} />
-              </div>
-              {form.hasOwnTax && <Field label="VAT (%)" className="sm:max-w-40">{(id) => <Input id={id} type="number" min={0} max={100} step="any" value={form.tax} onChange={(event) => change({ tax: event.target.value })} required />}</Field>}
+              <Field label="VAT rate" hint="Already inside the price, so the price stays the same." className="sm:max-w-72">
+                {(id) => <VatRateSelect id={id} value={form.vatRate} onChange={(vatRate) => change({ vatRate })} />}
+              </Field>
             </Panel>
           </>
         )}
 
-        {step === LAST && <ProductReview form={form} category={category} shopTax={shopTax} missing={missingIn({ ...form, status: 'active' })} onStep={go} onStatus={(status) => change({ status })} />}
+        {step === LAST && <ProductReview form={form} category={category} vatRate={rate} missing={missingIn({ ...form, status: 'active' })} onStep={go} onStatus={(status) => change({ status })} />}
       </div>
     </form>
   );

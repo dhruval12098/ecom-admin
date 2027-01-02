@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { showError } from '@/lib/show-error';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { askFirst } from '@/components/ui/ask-first';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ArrowLeft, Trash2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
@@ -64,6 +65,9 @@ export default function HeroTrashPage() {
       });
       return;
     }
+    if (!(await askFirst({
+      title: `Move ${paths.length} picture${paths.length === 1 ? '' : 's'} to the recycle bin?`, text: 'You can put them back from the Recycle Bin page.', yes: 'Move to recycle bin', isDanger: true
+    }))) return;
 
     try {
       setIsDeleting(true);

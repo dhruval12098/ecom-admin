@@ -1,5 +1,5 @@
 import {
-  BarChart3, BookOpen, Boxes, Clock, CreditCard, FileText, Grid, History, Layers, LayoutDashboard, Package, ScrollText,
+  BarChart3, BookOpen, Gift, Percent, Boxes, Clock, CreditCard, FileText, Grid, History, Layers, LayoutDashboard, ListTree, Package, ScrollText,
   Settings, ShoppingBasket, ShoppingCart, Star, Tag, Trash2, Truck, Users, UtensilsCrossed, type LucideIcon
 } from 'lucide-react';
 
@@ -23,21 +23,25 @@ export const MENU: MenuGroup[] = [
   },
   {
     id: 'catalog',
-    label: 'Products',
+    label: 'Products & Offers',
     items: [
       { label: 'Products', href: '/admin/products', icon: Package },
-      { label: 'Categories', href: '/admin/categories', icon: Layers },
-      { label: 'Inventory', href: '/admin/inventory', icon: Boxes },
       { label: 'Special Products', href: '/admin/special-products', icon: ShoppingBasket },
-      { label: 'Special Categories', href: '/admin/special-categories', icon: UtensilsCrossed }
-    ]
-  },
-  {
-    id: 'prices',
-    label: 'Prices & Delivery',
-    items: [
       { label: 'Pricing', href: '/admin/pricing', icon: Clock },
       { label: 'Coupons', href: '/admin/coupons', icon: Tag },
+      { label: 'Welcome Offer', href: '/admin/welcome-offer', icon: Gift }
+    ]
+  },
+  // The lists that products and orders read from. Made once, changed rarely.
+  {
+    id: 'master',
+    label: 'Masters',
+    items: [
+      { label: 'Categories', href: '/admin/categories', icon: Layers },
+      { label: 'Subcategories', href: '/admin/subcategories', icon: ListTree },
+      { label: 'Special Categories', href: '/admin/special-categories', icon: UtensilsCrossed },
+      { label: 'Inventory', href: '/admin/inventory', icon: Boxes },
+      { label: 'VAT Rates', href: '/admin/vat-rates', icon: Percent },
       { label: 'Shipping', href: '/admin/shipping', icon: Truck }
     ]
   },

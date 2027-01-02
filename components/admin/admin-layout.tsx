@@ -4,6 +4,7 @@ import { Suspense, useCallback, useEffect, useState, type ReactNode } from 'reac
 import { usePathname, useRouter } from 'next/navigation';
 import { Sidebar } from './sidebar';
 import { Topbar } from './topbar';
+import { AskFirst } from '@/components/ui/ask-first';
 import { API_BASE_URL, apiFetch, getAdminToken } from '@/lib/api-client';
 import { isOwnerPage, saveAdminRole, useIsOwner } from '@/lib/admin-role';
 import { cn } from '@/lib/utils';
@@ -103,6 +104,7 @@ function Frame({ children }: { children: ReactNode }) {
           </div>
         </Suspense>
       </main>
+      <AskFirst />
     </>
   );
 }

@@ -5,7 +5,7 @@ import { toStoragePath } from './storage-path';
 const PLACES: Record<string, string[]> = {
   '/api/hero-slides': ['image_url', 'mobile_image_url'],
   '/api/trends': ['image_url'],
-  '/api/products': ['image_url'],
+  '/api/products/list': ['image_url'],
   '/api/product-images': ['image_url'],
   '/api/deleted-products': ['pictures'],
   '/api/special-products': ['image_url'],

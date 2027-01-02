@@ -257,7 +257,9 @@ export default function CategoriesPage() {
                             {category.image || category.image_url ? (
                               <img
                                 src={category.image || category.image_url || ''}
-                                alt={category.name}
+                                alt=""
+                                loading="lazy"
+                                decoding="async"
                                 className="h-full w-full object-cover"
                               />
                             ) : (

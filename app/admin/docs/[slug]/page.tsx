@@ -1,6 +1,7 @@
 'use client';
 
 import { Button } from '@/components/ui/button';
+import { askFirst } from '@/components/ui/ask-first';
 import { Card } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/hooks/use-toast';
@@ -57,6 +58,7 @@ export default function EditDocPage() {
 
   const handleSave = async () => {
     if (!slug) return;
+    if (!(await askFirst({ title: `Change “${doc?.title || slug}”?`, text: 'Customers read the new text at once. The old text is not kept.', yes: 'Save changes' }))) return;
     setSaving(true);
     try {
       const response = await apiFetch(`${API_BASE_URL}/api/docs/${encodeURIComponent(slug)}`, {

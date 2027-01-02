@@ -77,7 +77,7 @@ function Daily() {
             onClick={() => downloadCsv(
               `daily-sold-products-${day}.csv`,
               ['Order ID', 'Date', 'Customer', 'Product', 'Variant', 'Qty', 'Unit Price', 'Line Total', 'Tax Rate %', 'Tax', 'Gross'],
-              soldProducts(orders).map((line) => [line.order, line.date, line.customer, line.product, line.variant, line.quantity, ...[line.price, line.total, line.rate, line.vat, line.total + line.vat].map((value) => value.toFixed(2))])
+              soldProducts(orders).map((line) => [line.order, line.date, line.customer, line.product, line.variant, line.quantity, ...[line.price, line.total, line.rate, line.vat, line.gross].map((value) => value.toFixed(2))])
             )}
           >
             Export Detailed CSV

@@ -4,6 +4,9 @@ import { useEffect, useId, useMemo, useState, type ReactNode } from 'react';
 import { AlertTriangle, Upload } from 'lucide-react';
 import { StatusBadge } from '@/components/admin/status-badge';
 import { Button } from '@/components/ui/button';
+import Link from 'next/link';
+import { showError } from '@/lib/show-error';
+import { askFirst } from '@/components/ui/ask-first';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -24,15 +27,21 @@ const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
 
 // Empty until the saved settings are read. Nothing is invented here, because what is shown can be saved.
 const initialForm = {
-  storeName: '', storeEmail: '', phone: '', supportEmail: '', address: '', taxRate: '', currency: 'EUR', vatNumber: '',
+  storeName: '', storeEmail: '', phone: '', supportEmail: '', address: '', cashOrderHours: '', currency: 'EUR', vatNumber: '',
   maintenanceEnabled: false, maintenanceMessage: '', shippingNote: '', homeHeroTextEnabled: false, homeHeroH1Text: '', logoUrl: '',
   smtpEmail: '', smtpPassword: '', smtpHost: '', smtpPort: '', smtpSecure: false
+};
+
+/** The words for each field in the question before saving. */
+const NAMES: Partial<Record<keyof typeof initialForm, string>> = {
+  storeName: 'Store name', storeEmail: 'Store email', phone: 'Contact number', supportEmail: 'Support email', address: 'Store address', cashOrderHours: 'Cancelling of cash orders', currency: 'Currency', vatNumber: 'VAT number',
+  maintenanceEnabled: 'Maintenance mode', maintenanceMessage: 'Maintenance message', shippingNote: 'Delivery note', homeHeroH1Text: 'Homepage headline', smtpEmail: 'SMTP email', smtpPassword: 'SMTP password', smtpHost: 'SMTP host', smtpPort: 'SMTP port', smtpSecure: 'Secure SMTP'
 };
 
 type TextKey = { [Key in keyof typeof initialForm]: (typeof initialForm)[Key] extends string ? Key : never }[keyof typeof initialForm];
 
 const SECTIONS = [
-  ['store', 'Store'], ['logo', 'Logo'], ['tax', 'VAT and currency'], ['delivery', 'Delivery note'], ['homepage', 'Homepage headline'], ['email', 'Email'], ['logins', 'Logins'], ['maintenance', 'Maintenance mode']
+  ['store', 'Store'], ['logo', 'Logo'], ['tax', 'VAT and currency'], ['orders', 'Cash orders'], ['delivery', 'Delivery note'], ['homepage', 'Homepage headline'], ['email', 'Email'], ['logins', 'Logins'], ['maintenance', 'Maintenance mode']
 ] as const;
 
 /** Jumps to a part of the page, and shows which part is in view. */
@@ -155,7 +164,7 @@ function ShopSettings() {
             supportEmail: data.support_email ?? initialForm.supportEmail,
             phone: data.phone ?? initialForm.phone,
             address: data.address ?? initialForm.address,
-            taxRate: data.tax_rate !== null && data.tax_rate !== undefined ? String(data.tax_rate) : initialForm.taxRate,
+            cashOrderHours: data.cash_order_hours ? String(data.cash_order_hours) : '',
             currency: data.currency_code ?? initialForm.currency,
             vatNumber: data.vat_number ?? initialForm.vatNumber,
             maintenanceEnabled: Boolean(data.maintenance_enabled),
@@ -185,7 +194,14 @@ function ShopSettings() {
     fetchSettings();
   }, [toast]);
 
-  const handleSave = async (nextForm = form) => {
+  const handleSave = async () => {
+    const nextForm = form;
+    const changed = (Object.keys(NAMES) as (keyof typeof NAMES)[]).filter((key) => form[key] !== initialValues[key]).map((key) => NAMES[key] || key);
+    const isClosing = form.maintenanceEnabled && !initialValues.maintenanceEnabled;
+    if (!(await askFirst({
+      title: isClosing ? 'Close the shop for visitors?' : 'Save these settings?', text: isClosing ? 'Nobody can order until you open it again.' : 'They work in the shop at once.',
+      changes: changed, yes: isClosing ? 'Close the shop' : 'Save changes', isDanger: isClosing
+    }))) return false;
     try {
       const payload = {
         store_name: nextForm.storeName,
@@ -193,7 +209,7 @@ function ShopSettings() {
         support_email: nextForm.supportEmail,
         phone: nextForm.phone,
         address: nextForm.address,
-        tax_rate: nextForm.taxRate ? Number(nextForm.taxRate) : null,
+        cash_order_hours: nextForm.cashOrderHours ? Number(nextForm.cashOrderHours) : null,
         currency_code: nextForm.currency,
         vat_number: nextForm.vatNumber || null,
         maintenance_enabled: nextForm.maintenanceEnabled,
@@ -228,6 +244,20 @@ function ShopSettings() {
         variant: 'destructive'
       });
       return false;
+    }
+  };
+
+  /** Saves one thing at once. What is typed in the other fields stays unsaved until "Save Changes". */
+  const saveOne = async (change: Partial<typeof initialForm>, body: object, done: string) => {
+    try {
+      const response = await apiFetch(`${API_BASE_URL}/api/settings`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const result = await response.json();
+      if (!result.success) throw new Error(result.error || 'The server refused this.');
+      setForm((old) => ({ ...old, ...change }));
+      setInitialValues((old) => ({ ...old, ...change }));
+      toast({ title: done });
+    } catch (problem) {
+      showError('Not saved', problem);
     }
   };
 
@@ -305,9 +335,7 @@ function ShopSettings() {
   };
 
   const handleHomeHeroToggle = async (checked: boolean) => {
-    const next = { ...form, homeHeroTextEnabled: checked };
-    setForm(next);
-    await handleSave(next);
+    await saveOne({ homeHeroTextEnabled: checked }, { home_hero_text_enabled: checked }, checked ? 'The headline is shown' : 'The headline is hidden');
   };
 
   const handleStoreInfoSave = async () => {
@@ -350,12 +378,7 @@ function ShopSettings() {
       const result = await response.json();
       if (!result.success) throw new Error(result.error || 'Upload failed');
 
-      const next = { ...form, logoUrl: result.data.publicUrl };
-      setForm(next);
-      const ok = await handleSave(next);
-      if (ok) {
-        toast({ title: 'Logo updated', description: 'Logo saved successfully.' });
-      }
+      await saveOne({ logoUrl: result.data.publicUrl }, { logo_url: result.data.publicUrl }, 'Logo updated');
     } catch (error: any) {
       toast({
         title: 'Logo upload failed',
@@ -424,7 +447,7 @@ function ShopSettings() {
           </Section>
 
           <Section id="tax" title="VAT and currency" text="Used at checkout and on invoices.">
-            {text('taxRate', 'VAT / Tax Rate (%)', { type: 'number', min: 0, max: 100, step: 'any' })}
+            <Row label="VAT rates">{(id) => <Button id={id} type="button" variant="outline" size="sm" asChild><Link href="/admin/vat-rates">Open VAT Rates</Link></Button>}</Row>
             {text('vatNumber', 'Store VAT Number', { placeholder: 'BE0123456789' })}
             <Row label="Default Currency">
               {(id) => (
@@ -438,6 +461,12 @@ function ShopSettings() {
                   </SelectContent>
                 </Select>
               )}
+            </Row>
+          </Section>
+
+          <Section id="orders" title="Cash orders" text="An order that is paid at the door keeps its products apart until you confirm or cancel it.">
+            <Row label="Cancel after (hours)" hint="Only orders you did not confirm. Empty means never.">
+              {(id) => <Input id={id} type="number" min={1} max={720} step={1} placeholder="Never" value={form.cashOrderHours} onChange={(event) => handleChange('cashOrderHours', event.target.value)} disabled={isLoading} />}
             </Row>
           </Section>
 

@@ -142,15 +142,19 @@ export default function AdminTrashPage() {
   const change = (keys: SectionKey[], update: Partial<SectionState>) =>
     setSections((prev) => ({ ...prev, ...Object.fromEntries(keys.map((key) => [key, { ...prev[key], ...update }])) }));
 
-  /** Fills these folders one after the other. */
+  /** Fills these folders together. Nothing is shown as unused before every place that can use a picture has been read. */
   const loadFolders = async (folders: typeof trashSections, isGone = () => false) => {
     try {
+      const lists = Object.fromEntries(folders.map(({ key, prefix }) => {
+        const list = readApi(`/api/storage/images?prefix=${encodeURIComponent(prefix)}`);
+        list.catch(() => {}); // Told below, where it is waited for.
+        return [key, list];
+      }));
       const usedUrls = await loadUsedPictures();
-      for (const { key, prefix } of folders) {
-        const images = await readApi(`/api/storage/images?prefix=${encodeURIComponent(prefix)}`);
-        if (isGone()) return;
-        change([key], { images, usedUrls, isLoading: false });
-      }
+      await Promise.all(folders.map(async ({ key, prefix }) => {
+        const images = await lists[key];
+        if (!isGone()) change([key], { images, usedUrls, isLoading: false });
+      }));
     } catch (error) {
       if (isGone()) return;
       change(folders.map(({ key }) => key), { isLoading: false });
@@ -280,7 +284,7 @@ export default function AdminTrashPage() {
             >
               <div className="flex items-center justify-between">
                 <div className="text-sm font-semibold text-foreground">{section.label}</div>
-                <span className="text-xs text-muted-foreground">Unused: {unusedCount}</span>
+                <span className="text-xs text-muted-foreground">Unused: {state.isLoading ? '…' : unusedCount}</span>
               </div>
               <div className="mt-2 text-xs text-muted-foreground">{section.prefix}</div>
               {section.hint ? (
@@ -373,7 +377,7 @@ export default function AdminTrashPage() {
                         />
                       </td>
                       <td className="px-4 py-3">
-                        <img src={img.publicUrl} alt={img.name} className="w-20 h-12 object-cover rounded-md border" />
+                        <img src={img.publicUrl} alt={img.name} loading="lazy" decoding="async" className="w-20 h-12 object-cover rounded-md border" />
                       </td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">{img.name}</td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">

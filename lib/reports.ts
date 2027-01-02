@@ -1,6 +1,6 @@
 import { toLocalDay } from './local-time';
 
-export type ReportItem = { product_name?: string | null; variant_name?: string | null; unit_price?: number; quantity?: number; total_price?: number; tax_percent?: number | string | null };
+export type ReportItem = { product_name?: string | null; variant_name?: string | null; unit_price?: number; quantity?: number; total_price?: number; tax_percent?: number | string | null; vat_amount?: number | string | null };
 export type ReportOrder = {
   id: number; order_code?: string | null; order_number?: string | null; status?: string | null; created_at?: string | null; customer_name?: string | null; customer_phone?: string | null;
   subtotal?: number; tax_amount?: number; shipping_fee?: number; discount_amount?: number; total_amount?: number; items?: ReportItem[];
@@ -14,7 +14,9 @@ export const counted = (orders: ReportOrder[]) => orders.filter(({ status }) => 
 export const received = (payments: Payment[]) => payments.filter(({ status }) => RECEIVED.includes(String(status || '').toLowerCase()));
 
 const number = (value: unknown) => Number(value) || 0;
-const vatOf = (item: ReportItem) => number(item.total_price) * (number(item.tax_percent) / 100);
+/** Since prices include VAT every item has its own amount. Before that the VAT came on top of the price. */
+const isIncluded = (item: ReportItem) => item.vat_amount !== null && item.vat_amount !== undefined;
+const vatOf = (item: ReportItem) => (isIncluded(item) ? number(item.vat_amount) : number(item.total_price) * (number(item.tax_percent) / 100));
 
 export const vatRow = (label: string, orders: ReportOrder[]): VatRow => {
   const row = { label, orders: orders.length, turnover: 0, vat6: 0, vat12: 0, vat21: 0, other: 0, totalVat: 0 };
@@ -61,7 +63,7 @@ export const summary = (orders: ReportOrder[]) => {
 export const soldProducts = (orders: ReportOrder[]) => orders.flatMap((order) => (order.items || []).map((item) => ({
   order: String(order.order_code || order.order_number || order.id), date: order.created_at ? toLocalDay(order.created_at) : '', customer: order.customer_name || '',
   product: item.product_name || '', variant: item.variant_name || '', quantity: number(item.quantity), price: number(item.unit_price), total: number(item.total_price),
-  rate: number(item.tax_percent), vat: vatOf(item)
+  rate: number(item.tax_percent), vat: vatOf(item), gross: number(item.total_price) + (isIncluded(item) ? 0 : vatOf(item))
 })));
 
 export const lastDayOf = (month: string) => {

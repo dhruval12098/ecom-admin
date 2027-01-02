@@ -8,7 +8,10 @@ import { Badge } from '@/components/ui/badge';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useEffect, useState } from 'react';
+import { showThenRefresh } from '@/lib/use-api';
 import { formatCurrency } from '@/lib/currency';
+import { vatLines } from '@/lib/vat';
+import { askFirst } from '@/components/ui/ask-first';
 import { useParams } from 'next/navigation';
 import { useToast } from '@/hooks/use-toast';
 
@@ -100,15 +103,17 @@ export default function OrderDetailsPage() {
       setIsLoading(true);
       setError(null);
       if (!orderId) return;
-      const response = await apiFetch(`${API_BASE_URL}/api/orders/${orderId}`, {
-        headers: { 'ngrok-skip-browser-warning': 'true' }
+      let before: string | null = null;
+      await showThenRefresh<{ status?: string }>(`/api/orders/${orderId}`, (data) => {
+        setOrder(data);
+        const status = canonicalStatus(data.status || 'Pending');
+        setCurrentStatus(status);
+        // A status that was chosen while the fresh answer was on its way stays chosen.
+        const shown = before;
+        setPendingStatus((chosen) => (shown === null || chosen === shown ? status : chosen));
+        before = status;
+        setIsLoading(false);
       });
-      const result = await response.json();
-      if (!result.success) throw new Error(result.error || 'Failed to fetch');
-      setOrder(result.data);
-      const status = canonicalStatus(result.data.status || 'Pending');
-      setCurrentStatus(status);
-      setPendingStatus(status);
     } catch (err: any) {
       setError(err?.message || 'Failed to load order');
     } finally {
@@ -471,6 +476,13 @@ export default function OrderDetailsPage() {
                       title="Save order status"
                       onClick={async () => {
                         if (!orderId || pendingStatus === currentStatus) return;
+                        const isCancel = pendingStatus === 'Cancelled';
+                        const isSure = await askFirst({
+                          title: isCancel ? 'Cancel this order?' : `Change this order to ${pendingStatus}?`,
+                          text: isCancel ? 'The products go back into stock and the customer gets an email.' : `It is now ${currentStatus}. The customer gets an email about it.`,
+                          yes: isCancel ? 'Yes, cancel the order' : 'Change status', isDanger: isCancel
+                        });
+                        if (!isSure) return;
                         setIsSavingStatus(true);
                         try {
                           const response = await apiFetch(`${API_BASE_URL}/api/orders/${orderId}/status`, {
@@ -571,10 +583,12 @@ export default function OrderDetailsPage() {
                     <span className="text-foreground">Subtotal</span>
                   <span className="font-semibold text-foreground">{formatCurrency(order?.subtotal || 0)}</span>
                 </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-foreground">Tax (5%)</span>
-                  <span className="font-semibold text-foreground">{formatCurrency(order?.tax_amount || 0)}</span>
-                </div>
+                {order && !order.prices_include_vat && (
+                  <div className="flex items-center justify-between">
+                    <span className="text-foreground">Tax</span>
+                    <span className="font-semibold text-foreground">{formatCurrency(order.tax_amount || 0)}</span>
+                  </div>
+                )}
                 <div className="flex items-center justify-between">
                   <span className="text-foreground">Delivery Charges</span>
                   <span className="font-semibold text-foreground">{formatCurrency(order?.shipping_fee || 0)}</span>
@@ -600,6 +614,9 @@ export default function OrderDetailsPage() {
                     <span className="font-semibold text-foreground">Total Amount</span>
                     <span className="text-xl font-bold text-primary">{formatCurrency(order?.total_amount || 0)}</span>
                   </div>
+                  {vatLines(order).map(([name, amount]) => (
+                    <div key={name} className="mt-1 flex items-center justify-between text-sm text-muted-foreground"><span>{name}</span><span>{amount}</span></div>
+                  ))}
                 </div>
                   <div className="pt-2">
                 <div className="flex items-center justify-between text-sm gap-3">

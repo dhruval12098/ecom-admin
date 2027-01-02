@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/admin/status-badge';
 import { TableState } from '@/components/admin/table-state';
 import { Thumb } from '@/components/admin/thumb';
 import { Button } from '@/components/ui/button';
+import { askFirst } from '@/components/ui/ask-first';
 import { Checkbox } from '@/components/ui/checkbox';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -257,7 +258,12 @@ export default function ProductsPage() {
                         isPublished={isPublished(product)}
                         isBusy={isBusy}
                         onDelete={() => remove(product.id)}
-                        onPublish={(on) => publish([product.id], on)}
+                        onPublish={async (on) => {
+                          const isSure = await askFirst(on
+                            ? { title: `Publish ${product.name}?`, text: `Customers can see and buy it at once${Number(product.price) > 0 ? ` for ${formatCurrency(Number(product.price))}` : ''}.`, yes: 'Publish' }
+                            : { title: `Move ${product.name} to draft?`, text: 'Customers no longer see it.', yes: 'Move to draft' });
+                          if (isSure) publish([product.id], on);
+                        }}
                       />
                     </td>
                   </tr>

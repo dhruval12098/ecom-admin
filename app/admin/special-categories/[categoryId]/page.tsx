@@ -1,15 +1,16 @@
 "use client";
 
-import { Skeleton } from '@/components/admin/table-state';
+import { TableState } from '@/components/admin/table-state';
+import { Thumb } from '@/components/admin/thumb';
 import { type ChangeEvent, useEffect, useState } from 'react';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ArrowLeft, Plus, Upload } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { apiFetch } from '@/lib/api-client';
+import { showThenRefresh } from '@/lib/use-api';
 import { showError } from '@/lib/show-error';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
@@ -94,23 +95,20 @@ export default function SpecialSubcategoriesPage() {
   useEffect(() => {
     const fetchCategory = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          const found = result.data.find((c: SpecialCategory) => String(c.id) === String(categoryId));
+        await showThenRefresh<SpecialCategory[]>('/api/special-categories', (list) => {
+          const found = list.find((c) => String(c.id) === String(categoryId));
           if (found) setCategoryName(found.name);
-        }
+        });
       } catch (error) {
         showError('Could not load the category', error);
       }
     };
     const fetchSubcategories = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/special-subcategories?categoryId=${categoryId}`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setSubcategories(result.data);
-        }
+        await showThenRefresh<SpecialSubcategory[]>(`/api/special-subcategories?categoryId=${categoryId}`, (list) => {
+          setSubcategories(list);
+          setIsLoading(false);
+        });
       } catch (error) {
         showError('Failed to load special subcategories', error);
       } finally {
@@ -259,8 +257,52 @@ export default function SpecialSubcategoriesPage() {
           </div>
         </div>
 
-        {isAdding && (
-          <Card className="p-6 space-y-4">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-muted/60 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 text-left font-medium">Subcategory</th>
+                  <th className="px-4 py-3 text-left font-medium">Status</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {subcategories.map((sub) => (
+                  <tr key={sub.id} className="hover:bg-muted/30">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <Thumb src={sub.image_url || sub.imageUrl} />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-foreground">{sub.name}</div>
+                          <div className="max-w-md truncate text-xs text-muted-foreground">{sub.description || 'No description'}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${sub.status === 'inactive' ? 'tone-neutral' : 'tone-success'}`}>{sub.status === 'inactive' ? 'Inactive' : 'Active'}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => openEdit(sub)}>Edit</Button>
+                        <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => openDeleteModal(sub)}>Delete</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                <TableState columns={3} rows={3} isLoading={isLoading} isEmpty={subcategories.length === 0} empty="No subcategories yet." />
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={isAdding} onOpenChange={setIsAdding}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Subcategory</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
             <div className="space-y-3">
               <label htmlFor="subcategory-image" className="block text-sm font-medium text-foreground">Subcategory Image</label>
               <div className="rounded-lg border-2 border-dashed border-border p-5 text-center">
@@ -306,59 +348,13 @@ export default function SpecialSubcategoriesPage() {
                 <option value="inactive">Inactive</option>
               </select>
             </div>
-            <div className="flex gap-2">
-              <Button onClick={handleAddSubcategory} disabled={isSaving || isUploading}>
-                {isSaving ? 'Saving...' : 'Save'}
-              </Button>
-              <Button variant="outline" onClick={() => setIsAdding(false)}>
-                Cancel
-              </Button>
-            </div>
-          </Card>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {subcategories.map((sub) => (
-            <Card key={sub.id} className="p-5 border border-border rounded-lg shadow-sm bg-card">
-              <div className="flex items-start justify-between gap-3">
-                <div>
-                  <div className="text-sm font-semibold text-foreground">{sub.name}</div>
-                  {(sub.image_url || sub.imageUrl) && (
-                    <div className="mt-2 h-24 w-full max-w-[180px] overflow-hidden rounded-md border border-border">
-                      <img
-                        src={sub.image_url || sub.imageUrl || ''}
-                        alt={sub.name}
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                  )}
-                  <div className="text-xs text-muted-foreground">{sub.description || 'No description'}</div>
-                  <div className="text-xs text-muted-foreground mt-1 capitalize">{sub.status || 'active'}</div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => openEdit(sub)}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => openDeleteModal(sub)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          ))}
-          {isLoading && [1, 2, 3].map((n) => <Skeleton key={n} className="h-32" />)}
-          {!isLoading && subcategories.length === 0 && (
-            <div className="text-muted-foreground text-sm">No subcategories yet.</div>
-          )}
-        </div>
-      </div>
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsAdding(false)} disabled={isSaving}>Cancel</Button>
+            <Button onClick={handleAddSubcategory} disabled={isSaving || isUploading}>{isSaving ? 'Saving...' : 'Save'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={isEditOpen && editingId !== null} onOpenChange={setIsEditOpen}>
         <DialogContent className="sm:max-w-lg">
@@ -430,13 +426,13 @@ export default function SpecialSubcategoriesPage() {
             <DialogTitle>Delete Subcategory?</DialogTitle>
           </DialogHeader>
           <div className="text-sm text-muted-foreground">
-            This will remove the subcategory and unlink any special products under it.
+            This cannot be undone. A subcategory can only be deleted when it has no meals.
           </div>
           <DialogFooter className="mt-4">
             <Button variant="outline" onClick={closeDeleteModal} disabled={isDeleting}>
               Cancel
             </Button>
-            <Button onClick={confirmDelete} disabled={isDeleting}>
+            <Button variant="destructive" onClick={confirmDelete} disabled={isDeleting}>
               {isDeleting ? 'Deleting...' : 'Delete'}
             </Button>
           </DialogFooter>

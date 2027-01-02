@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { expect, logIn, PASSWORD, practice, test, toast } from './helpers';
+import { choose, confirm, expect, logIn, row, PASSWORD, practice, test, toast } from './helpers';
 
 test.beforeEach(practice.reset);
 
@@ -78,12 +78,14 @@ test('shop details: change and see them again', async ({ page }) => {
   await expect(page.getByLabel('Store Name')).toHaveValue('Practice Shop');
   await page.getByRole('button', { name: 'Edit' }).first().click();
   await page.getByLabel('Store Name').fill('Tulsi Practice');
-  await page.getByLabel(/Tax Rate/).fill('12');
+  await page.getByLabel('Cancel after (hours)').fill('48');
   await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Store name');
+  await confirm(page, 'Save changes');
   await toast(page, 'Settings saved');
   await page.reload();
   await expect(page.getByLabel('Store Name')).toHaveValue('Tulsi Practice');
-  expect((await practice.rows('store_settings'))[0]).toMatchObject({ store_name: 'Tulsi Practice', tax_rate: 12, smtp_password: 'x' });
+  expect((await practice.rows('store_settings'))[0]).toMatchObject({ store_name: 'Tulsi Practice', cash_order_hours: 48, smtp_password: 'x' });
 });
 
 test('private shop link: make one, copy it, close all', async ({ page, context }) => {
@@ -146,9 +148,11 @@ test('delivery zone: add, change; free delivery exceptions; delivery days', asyn
   await page.getByRole('button', { name: 'Select Categories' }).click();
   await page.getByRole('dialog').getByLabel('Food').check();
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await confirm(page, 'Save changes');
   await expect.poll(async () => (await practice.rows('store_settings'))[0].excluded_free_shipping_category_ids).toEqual([2, 1]);
 
   await page.getByRole('button', { name: 'Save Schedule' }).click();
+  await confirm(page, 'Save changes');
   await toast(page, 'Schedule saved');
 });
 
@@ -158,6 +162,7 @@ test('activity log: shows who did what, finds and exports it; a problem can be c
   await page.goto('/admin/docs/returns');
   await page.getByPlaceholder(/Write the policy/).fill('New text');
   await page.getByRole('button', { name: 'Save' }).click();
+  await confirm(page, 'Save changes');
   await toast(page, 'Saved');
   await page.goto('/admin/audit-logs');
   await expect(page.getByRole('row').filter({ hasText: 'owner@shop.test' }).first()).toContainText('Changed');
@@ -182,4 +187,77 @@ test('menu: every link opens its page', async ({ page }) => {
     await expect(page).toHaveURL(new RegExp(`${link}$`));
     await expect(page.locator('main h1, main h2').first()).toBeVisible();
   }
+});
+
+test('logo and headline are saved alone: what is typed beside them stays unsaved', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/admin/settings');
+  await page.getByLabel('Store VAT Number').fill('BE-HALF');
+  await page.getByLabel('Show hero headline').click();
+  await toast(page, /headline is/);
+  const [saved] = await practice.rows('store_settings');
+  expect([saved.home_hero_text_enabled, saved.vat_number]).toEqual([true, null]);
+  await expect(page.getByLabel('Store VAT Number')).toHaveValue('BE-HALF');
+});
+
+test('VAT rates: add, change, make default, switch off, delete; choose one for a product', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/admin/vat-rates');
+  await expect(page.locator('main tbody tr')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Add VAT rate' }).click();
+  await page.getByRole('dialog').getByLabel('Name').fill('Books');
+  await page.getByRole('dialog').getByLabel('Rate (%)').fill('9');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'VAT rate saved');
+  await expect(row(page, 'Books')).toContainText('9%');
+
+  await row(page, 'Food').getByRole('button', { name: 'Edit Food' }).click();
+  await page.getByRole('dialog').getByLabel('Rate (%)').fill('7');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('Change 6% to 7%?');
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(row(page, 'Food')).toContainText('6%');
+
+  const menu = async (name: string, item: string) => {
+    await page.getByRole('button', { name: `More for ${name}` }).click();
+    await page.getByRole('menuitem', { name: item }).click();
+  };
+  await menu('Normal', 'Delete');
+  await confirm(page, 'Switch off');
+  await expect(row(page, 'Normal')).toContainText('Inactive');
+  await menu('Books', 'Delete');
+  await confirm(page, 'Delete');
+  await expect(row(page, 'Books')).toHaveCount(0);
+
+  // A product keeps its rate although it is switched off; another one can be chosen.
+  await page.goto('/admin/products/edit/2');
+  await page.getByRole('button', { name: /Price & stock/ }).click();
+  await expect(page.getByLabel('VAT rate')).toContainText('21%');
+  await choose(page, 'VAT rate', '12% · Middle');
+  await page.getByRole('button', { name: 'Update Product' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('VAT: 21% · Normal → 12% · Middle');
+  await confirm(page, 'Save changes');
+  await toast(page, /updated/i);
+  expect((await practice.row('products', 2))!.vat_rate_id).toBe(2);
+
+  await page.goto('/admin/vat-rates');
+  await menu('Middle', 'Make default');
+  await confirm(page, 'Make default');
+  await expect(row(page, 'Middle')).toContainText('Default');
+});
+
+test('stock: a sale while the form is open is not undone', async ({ page, allow }) => {
+  allow(/^400 PUT/);
+  await logIn(page);
+  const variants = await practice.rows('product_variants');
+  const { id } = (await practice.rows('products')).find((product) => !variants.some((variant) => variant.product_id === product.id))!;
+  await page.goto(`/admin/products/edit/${id}`);
+  await page.getByRole('button', { name: /Price & stock/ }).click();
+  const shown = Number(await page.getByLabel('Stock Quantity').inputValue());
+  await practice.sql(`update products set stock_quantity = ${shown - 1} where id = ${id}`);
+  await page.getByLabel('Stock Quantity').fill(String(shown + 10));
+  await page.getByRole('button', { name: 'Update Product' }).click();
+  await toast(page, new RegExp(`It is now ${shown - 1}`));
+  expect((await practice.row('products', id))!.stock_quantity).toBe(shown - 1);
 });

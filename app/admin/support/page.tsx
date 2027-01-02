@@ -1,6 +1,7 @@
 ﻿'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { showThenRefresh } from '@/lib/use-api';
 import { showError } from '@/lib/show-error';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -101,12 +102,10 @@ export default function SupportPage() {
   const loadFaqs = async () => {
     setLoadingFaqs(true);
     try {
-      const response = await apiFetch(`${API_BASE_URL}/api/faqs`);
-      if (!response.ok) {
-        throw new Error(`Failed to load FAQs (${response.status})`);
-      }
-      const result = await response.json();
-      setFaqs(result.data || []);
+      await showThenRefresh<FaqItem[]>('/api/faqs', (list) => {
+        setFaqs(list || []);
+        setLoadingFaqs(false);
+      });
     } catch (error) {
       console.error('Failed to fetch FAQs:', error);
       showError('Failed to load FAQs', error);
@@ -123,12 +122,10 @@ export default function SupportPage() {
   const loadTickets = async () => {
     setLoadingTickets(true);
     try {
-      const response = await apiFetch(`${API_BASE_URL}/api/support/tickets`);
-      if (!response.ok) {
-        throw new Error(`Failed to load tickets (${response.status})`);
-      }
-      const result = await response.json();
-      setTickets(result.data || []);
+      await showThenRefresh<TicketItem[]>('/api/support/tickets', (list) => {
+        setTickets(list || []);
+        setLoadingTickets(false);
+      });
     } catch (error) {
       console.error('Failed to fetch tickets:', error);
       showError('Failed to load support tickets', error);

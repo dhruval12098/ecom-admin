@@ -2,14 +2,16 @@
 
 import { TableState } from '@/components/admin/table-state';
 import { StatusBadge } from '@/components/admin/status-badge';
-import { useApi, useSettled } from '@/lib/use-api';
+import { preload, useApi, useSettled } from '@/lib/use-api';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
 import { Search } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ConfirmDialog } from '@/components/ui/confirm-dialog';
+import { askFirst } from '@/components/ui/ask-first';
+import { useIsOwner } from '@/lib/admin-role';
+import { showError } from '@/lib/show-error';
 import { useToast } from '@/hooks/use-toast';
 import { useSearchParams } from 'next/navigation';
 import { formatCurrency } from '@/lib/currency';
@@ -19,6 +21,8 @@ const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3
 
 
 const PAGE_SIZE = 10;
+/** Only an order that is done can be put away. The backend checks this too. */
+const FINISHED = ['delivered', 'cancelled', 'refunded'];
 
 export default function OrdersPage() {
   return (
@@ -39,8 +43,9 @@ function OrderList() {
   }
   const [statusFilter, setStatusFilter] = useState('all');
 
-  const [activeTab, setActiveTab] = useState<'all' | 'cod'>('all');
-  const [isDeleting, setIsDeleting] = useState<number | null>(null);
+  const [activeTab, setActiveTab] = useState<'all' | 'cod' | 'archived'>('all');
+  const [isMoving, setIsMoving] = useState<number | null>(null);
+  const isOwner = useIsOwner();
   const { toast } = useToast();
 
   useEffect(() => {
@@ -54,6 +59,7 @@ function OrderList() {
   if (settledSearch) query.set('search', settledSearch);
   if (statusFilter !== 'all') query.set('status', statusFilter);
   if (activeTab === 'cod') query.set('method', 'cod');
+  if (activeTab === 'archived') query.set('archived', '1');
   const { data: orders = [], result, error, isLoading, reload } = useApi<any[]>(`/api/orders?${query}`);
   const total = result?.total || 0;
 
@@ -77,28 +83,26 @@ function OrderList() {
 
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const handleDeleteCod = async (orderId: number) => {
+  /** Puts a finished order away, or back in the list. Nothing of it is deleted. */
+  const archive = async (order: any, archived: boolean) => {
+    const name = order.order_number || order.id;
+    if (archived && !(await askFirst({
+      title: `Archive order ${name}?`, text: 'It leaves this list and stays in your reports. You find it under Archived, and can put it back.', yes: 'Archive'
+    }))) return;
     try {
-      setIsDeleting(orderId);
-      const response = await apiFetch(`${API_BASE_URL}/api/orders/${orderId}`, {
-        method: 'DELETE'
+      setIsMoving(order.id);
+      const response = await apiFetch(`${API_BASE_URL}/api/orders/${order.id}/archive`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ archived })
       });
-      const result = await response.json();
-      if (!result.success) throw new Error(result.error || 'Failed to delete');
+      const answer = await response.json();
+      if (!answer.success) throw new Error(answer.error || 'The server refused this.');
       if (orders.length === 1 && page > 1) setPage(page - 1);
       else await reload();
-      toast({
-        title: 'COD order deleted',
-        description: `Order #${orderId} removed successfully.`
-      });
-    } catch (err: any) {
-      toast({
-        title: 'Delete failed',
-        description: err?.message || 'Failed to delete order',
-        variant: 'destructive'
-      });
+      toast({ title: archived ? 'Order archived' : 'Order is back in the list', description: `Order ${name}` });
+    } catch (problem) {
+      showError('Not changed', problem);
     } finally {
-      setIsDeleting(null);
+      setIsMoving(null);
     }
   };
 
@@ -142,7 +146,7 @@ function OrderList() {
 
           {/* Orders Table */}
           <Tabs value={activeTab} onValueChange={(v) => {
-              setActiveTab(v as 'all' | 'cod');
+              setActiveTab(v as typeof activeTab);
               setPage(1);
             }}>
             <TabsList className="bg-transparent p-0 gap-2">
@@ -157,6 +161,12 @@ function OrderList() {
                 className="data-[state=active]:bg-secondary data-[state=active]:shadow-none text-muted-foreground data-[state=active]:text-foreground"
               >
                 COD Orders
+              </TabsTrigger>
+              <TabsTrigger
+                value="archived"
+                className="data-[state=active]:bg-secondary data-[state=active]:shadow-none text-muted-foreground data-[state=active]:text-foreground"
+              >
+                Archived
               </TabsTrigger>
             </TabsList>
             <TabsContent value={activeTab}>
@@ -176,7 +186,7 @@ function OrderList() {
                       </tr>
                     </thead>
                     <tbody>
-                      <TableState columns={8} isLoading={isLoading} error={error} isEmpty={orders.length === 0} empty={activeTab === 'cod' ? 'No COD orders found.' : 'No orders found.'} onRetry={reload} />
+                      <TableState columns={8} isLoading={isLoading} error={error} isEmpty={orders.length === 0} empty={activeTab === 'cod' ? 'No COD orders found.' : activeTab === 'archived' ? 'No archived orders.' : 'No orders found.'} onRetry={reload} />
                       {orders.map((order) => (
                         <tr key={order.id} className="border-b border-border hover:bg-muted">
                           <td className="px-4 py-2 text-foreground whitespace-nowrap">{order.order_number || order.id}</td>
@@ -204,24 +214,16 @@ function OrderList() {
                           <td className="px-4 py-2 flex items-center gap-3">
                             <Link
                               href={`/admin/orders/${order.id}`}
+                              onMouseEnter={() => preload(`/api/orders/${order.id}`)}
+                              onFocus={() => preload(`/api/orders/${order.id}`)}
                               className="inline-flex items-center gap-3 text-primary hover:text-primary/80 font-medium"
                             >
                               View
                             </Link>
-                            {activeTab === 'cod' && (
-                              <ConfirmDialog
-                                title={`Delete COD order #${order.order_number || order.id}?`}
-                                description={`Customer: ${order.customer_name || 'Unknown'}. This will permanently delete the order, its items, and payment record.`}
-                                confirmText={isDeleting === order.id ? 'Deleting...' : 'Delete'}
-                                confirmVariant="destructive"
-                                disabled={isDeleting === order.id}
-                                onConfirm={() => handleDeleteCod(order.id)}
-                                trigger={
-                                  <Button variant="destructive" size="sm" disabled={isDeleting === order.id}>
-                                    {isDeleting === order.id ? 'Deleting...' : 'Delete'}
-                                  </Button>
-                                }
-                              />
+                            {isOwner && (activeTab === 'archived' || FINISHED.includes(String(order.status || '').toLowerCase())) && (
+                              <Button variant="outline" size="sm" disabled={isMoving === order.id} onClick={() => archive(order, activeTab !== 'archived')}>
+                                {activeTab === 'archived' ? 'Put back' : 'Archive'}
+                              </Button>
                             )}
                           </td>
                         </tr>

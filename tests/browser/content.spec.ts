@@ -116,6 +116,7 @@ test('policy page: change the text', async ({ page }) => {
   await expect(page.getByPlaceholder(/Write the policy/)).toHaveValue('Text about returns.');
   await page.getByPlaceholder(/Write the policy/).fill('Return within 14 days.');
   await page.getByRole('button', { name: 'Save' }).click();
+  await confirm(page, 'Save changes');
   await toast(page, 'Saved');
   expect((await practice.rows('docs_pages')).find((doc) => doc.slug === 'returns')?.content).toBe('Return within 14 days.');
 });
@@ -191,6 +192,17 @@ test('home page: add a section, add and remove a product, change the order, dele
   expect((await practice.rows('homepage_section_defs')).some((def) => def.section_key === 'weekly')).toBe(false);
 });
 
+test('home page: everything comes in one answer, and the products only when they are needed', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (request) => request.method() === 'GET' && /\/api\/(products|homepage)/.test(request.url()) && asked.push(new URL(request.url()).pathname));
+  await page.goto('/admin/home-sections');
+  await expect(row(page, 'Remove').first()).toBeVisible();
+  expect(asked).toEqual(['/api/homepage-sections/overview']);
+  await page.getByRole('button', { name: 'Add Products' }).click();
+  await expect(page.getByRole('dialog').getByRole('row').filter({ hasText: 'Saffron' })).toBeVisible();
+  expect(asked).toEqual(['/api/homepage-sections/overview', '/api/homepage-sections/choices']);
+});
+
 test('home page banner: change', async ({ page }) => {
   await page.goto('/admin/home-sections');
   await page.getByRole('tab', { name: 'Party time' }).click();
@@ -223,7 +235,7 @@ test('support request: open, see the message', async ({ page }) => {
   await expect(page.getByRole('dialog').getByText('Where is it?').first()).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
   await choose(page, 'All Status', 'Closed').catch(async () => {
-    await page.getByRole('combobox').first().click();
+    await page.locator('main').getByRole('combobox').first().click();
     await page.getByRole('option', { name: 'Closed' }).click();
   });
   await expect(page.getByText('No tickets yet.')).toBeVisible();
@@ -239,8 +251,8 @@ test('review: open, hide, publish, delete', async ({ page }) => {
   expect((await practice.rows('product_reviews'))[0].is_published).toBe(false);
   await row(page, 'Card Payer').getByRole('button', { name: 'Publish' }).click();
   await toast(page, 'Review published');
-  page.on('dialog', (dialog) => dialog.accept());
   await row(page, 'Card Payer').getByRole('button', { name: 'Delete review' }).click();
+  await confirm(page, 'Delete');
   await toast(page, 'Review deleted');
   expect(await practice.rows('product_reviews')).toEqual([]);
 });

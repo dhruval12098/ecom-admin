@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { toast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
+import { askFirst } from '@/components/ui/ask-first';
 import {
 
   Select,
@@ -165,7 +166,11 @@ export default function EditPricingPage() {
 
     const normalPrice = Number(form.normalPrice);
     const scheduledPrice = Number(form.scheduledPrice);
-    const discountPercent = normalPrice > 0 ? Math.round(((normalPrice - scheduledPrice) / normalPrice) * 100) : null;
+    if (!(await askFirst({
+      title: 'Change this price plan?', yes: 'Save changes',
+      changes: [`Price: €${normalPrice.toFixed(2)} → €${scheduledPrice.toFixed(2)}`, `From ${new Date(form.startAt).toLocaleString('en-GB')} to ${new Date(form.endAt).toLocaleString('en-GB')}`]
+    }))) return;
+    const discountPercent = normalPrice > scheduledPrice ? Math.round(((normalPrice - scheduledPrice) / normalPrice) * 100) : null;
 
     try {
       setIsSaving(true);

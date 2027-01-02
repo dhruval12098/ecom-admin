@@ -1,18 +1,19 @@
 'use client';
 
-import { Skeleton } from '@/components/admin/table-state';
+import { TableState } from '@/components/admin/table-state';
+import { Thumb } from '@/components/admin/thumb';
 import type { CategoryNode, ListProduct } from '@/lib/product-list';
 import { useEffect, useState } from 'react';
 import { showError } from '@/lib/show-error';
 import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
 import { ArrowLeft, Plus, Upload, AlertTriangle } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { slugify } from '@/lib/slugify';
 import { apiFetch } from '@/lib/api-client';
+import { showThenRefresh } from '@/lib/use-api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -55,21 +56,24 @@ export default function CategoryDetailsPage() {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [result, products] = await Promise.all(
-          ['/api/categories/tree', '/api/products/list'].map((path) => apiFetch(`${API_BASE_URL}${path}`).then((response) => response.json()))
-        );
-        if (result.success && Array.isArray(result.data)) {
-          const cat = result.data.find((c: CategoryNode) => String(c.id) === categoryId);
-          if (cat) {
-            setCategoryName(cat.name);
-            const normalized = (cat.subcategories || []).map((sub: CategoryNode['subcategories'][number] & { image?: string | null; image_url?: string | null }) => ({
-              ...sub,
-              image_url: sub.image_url || sub.image || null,
-              products: (products.data || []).filter((product: ListProduct) => product.subcategory_id === sub.id)
-            }));
-            setSubcategories(normalized);
-          }
-        }
+        let tree: CategoryNode[] = [];
+        let products: ListProduct[] = [];
+        // Both lists are often known already: then the page is filled at once.
+        const fill = () => {
+          const found = tree.find((category) => String(category.id) === categoryId);
+          if (!found) return;
+          setCategoryName(found.name);
+          setSubcategories(((found.subcategories || []) as (Subcategory & { image?: string | null })[]).map((sub) => ({
+            ...sub,
+            image_url: sub.image_url || sub.image || null,
+            products: products.filter((product) => product.subcategory_id === sub.id)
+          })) as unknown as Subcategory[]);
+          setIsLoading(false);
+        };
+        await Promise.all([
+          showThenRefresh<CategoryNode[]>('/api/categories/tree', (data) => { tree = data; fill(); }),
+          showThenRefresh<ListProduct[]>('/api/products/list', (data) => { products = data; fill(); })
+        ]);
       } catch (error) {
         showError('Failed to load category', error);
       } finally {
@@ -247,6 +251,12 @@ export default function CategoryDetailsPage() {
     }
   };
 
+  const openEdit = (sub: Subcategory) => {
+    setEditingSubId(sub.id);
+    setEditSub({ name: sub.name, slug: sub.slug, imageUrl: sub.image_url || '' });
+    setIsEditOpen(true);
+  };
+
   const openDeleteModal = (sub: Subcategory) => {
     setDeleteTarget(sub);
     setIsDeleteOpen(true);
@@ -300,8 +310,50 @@ export default function CategoryDetailsPage() {
           </div>
         </div>
 
-        {isAdding && (
-          <Card className="p-6 space-y-4">
+        <div className="overflow-hidden rounded-lg border border-border bg-card">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-sm">
+              <thead className="bg-muted/60 text-muted-foreground">
+                <tr>
+                  <th className="px-4 py-3 text-left font-medium">Subcategory</th>
+                  <th className="px-4 py-3 text-left font-medium">Products</th>
+                  <th className="px-4 py-3 text-right font-medium">Actions</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {subcategories.map((sub) => (
+                  <tr key={sub.id} className="hover:bg-muted/30">
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <Thumb src={sub.image_url} />
+                        <div className="min-w-0">
+                          <div className="font-semibold text-foreground">{sub.name}</div>
+                          <div className="text-xs text-muted-foreground">/{sub.slug}</div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 tabular-nums">{sub.products?.length ?? 0}</td>
+                    <td className="px-4 py-3">
+                      <div className="flex justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => openEdit(sub)}>Edit</Button>
+                        <Button variant="outline" size="sm" className="text-destructive hover:text-destructive" onClick={() => openDeleteModal(sub)}>Delete</Button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+                <TableState columns={3} rows={3} isLoading={isLoading} isEmpty={subcategories.length === 0} empty="No subcategories yet." />
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <Dialog open={isAdding} onOpenChange={setIsAdding}>
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Add Subcategory</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
             <div>
               <label htmlFor="subcategory-name" className="block text-sm font-medium text-foreground mb-2">Subcategory Name</label>
               <input id="subcategory-name"
@@ -342,64 +394,14 @@ export default function CategoryDetailsPage() {
                 </div>
               )}
             </div>
-            <div className="flex gap-2">
-              <Button onClick={handleAddSubcategory} disabled={isSavingSub || isUploading}>
-                {isSavingSub ? 'Saving...' : 'Save'}
-              </Button>
-              <Button variant="outline" onClick={() => setIsAdding(false)} disabled={isSavingSub}>Cancel</Button>
-            </div>
-          </Card>
-        )}
+          </div>
+          <DialogFooter className="mt-4">
+            <Button variant="outline" onClick={() => setIsAdding(false)} disabled={isSavingSub}>Cancel</Button>
+            <Button onClick={handleAddSubcategory} disabled={isSavingSub || isUploading}>{isSavingSub ? 'Saving...' : 'Save'}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {subcategories.map((sub) => (
-          <Card key={sub.id} className="p-5 border border-border rounded-lg shadow-sm bg-card">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex items-start gap-3">
-                  <div className="h-12 w-12 rounded-md bg-secondary overflow-hidden flex items-center justify-center">
-                    {sub.image_url ? (
-                      <img src={sub.image_url} alt={sub.name} className="h-full w-full object-cover" />
-                    ) : (
-                      <span className="text-xs text-muted-foreground">No Img</span>
-                    )}
-                  </div>
-                  <div>
-                    <div className="text-sm font-semibold text-foreground">{sub.name}</div>
-                    <div className="text-xs text-muted-foreground">{sub.slug}</div>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="outline"
-                    onClick={() => {
-                      setEditingSubId(sub.id);
-                      setEditSub({
-                        name: sub.name,
-                        slug: sub.slug,
-                        imageUrl: sub.image_url || '',
-                      });
-                      setIsEditOpen(true);
-                    }}
-                  >
-                    Edit
-                  </Button>
-                  <Button
-                    variant="outline"
-                    className="text-destructive hover:text-destructive"
-                    onClick={() => openDeleteModal(sub)}
-                  >
-                    Delete
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          ))}
-          {isLoading && [1, 2, 3].map((n) => <Skeleton key={n} className="h-32" />)}
-          {!isLoading && subcategories.length === 0 && (
-            <div className="text-muted-foreground text-sm">No subcategories yet.</div>
-          )}
-        </div>
-      </div>
       <Dialog
         open={isEditOpen && editingSubId !== null}
         onOpenChange={(open) => {

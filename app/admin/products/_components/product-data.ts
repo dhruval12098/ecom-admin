@@ -6,17 +6,17 @@ export type ProductForm = {
   category: string; subcategory: string;
   price: string; discount: string; stock: string; sku: string;
   status: 'active' | 'inactive';
-  isFree: boolean; hasOwnTax: boolean; tax: string;
+  isFree: boolean; vatRate: string;
   image: string; gallery: string[];
   hasVariants: boolean; variants: Variant[]; mainVariant: string;
 };
 /** What was already in the database, so a save changes only what is different. */
-export type Saved = { id?: number; name?: string; slug?: string; price?: number; discount?: string; originalPrice?: number | null; gallery: string[]; variants: Variant[] };
+export type Saved = { id?: number; name?: string; slug?: string; price?: number; discount?: string; originalPrice?: number | null; gallery: string[]; stock?: string; variants: Variant[] };
 
 export const NEW_VARIANT = { name: '', type: 'size', price: '', discount: '', stock: '', sku: '' };
 export const NEW_PRODUCT: ProductForm = {
   name: '', description: '', weight: '', origin: '', category: '', subcategory: '', price: '', discount: '', stock: '', sku: '', status: 'active',
-  isFree: false, hasOwnTax: false, tax: '', image: '', gallery: [], hasVariants: false, variants: [], mainVariant: ''
+  isFree: false, vatRate: '', image: '', gallery: [], hasVariants: false, variants: [], mainVariant: ''
 };
 export const MOST_PICTURES = 6;
 
@@ -82,17 +82,20 @@ export const loadProduct = async (id: string): Promise<{ form: ProductForm; save
       category: text(product.category_id), subcategory: text(product.subcategory_id),
       price: Number(product.price) > 0 ? text(product.price) : '', discount, stock: text(product.stock_quantity ?? 0), sku: text(product.sku),
       status: text(product.status || 'active').toLowerCase() === 'active' ? 'active' : 'inactive',
-      isFree: text(product.shipping_method).toLowerCase() === 'free', hasOwnTax: product.tax_percent !== null && product.tax_percent !== undefined, tax: text(product.tax_percent),
+      isFree: text(product.shipping_method).toLowerCase() === 'free', vatRate: text(product.vat_rate_id),
       image: text(product.image_url), gallery, hasVariants: variants.length > 0, variants, mainVariant: main?.key || ''
     },
-    saved: { id: product.id, name: product.name, slug: product.slug, price: Number(product.price), discount, originalPrice: product.original_price, gallery, variants }
+    saved: { id: product.id, name: product.name, slug: product.slug, price: Number(product.price), discount, originalPrice: product.original_price, gallery, stock: text(product.stock_quantity ?? 0), variants }
   };
 };
+
+/** The stock is only sent when it was changed here. Otherwise items that were sold while the form was open would come back. */
+const stockFields = (now: string, was?: string) => (Number(now || 0) === Number(was ?? NaN) ? {} : { stockQuantity: Number(now || 0), ...(was === undefined ? {} : { stockWas: Number(was) }) });
 
 const toBody = (form: ProductForm, saved: Saved, mainVariantId: number | null) => {
   const main = form.hasVariants ? mainOf(form) : undefined;
   const price = Number((main ? main.price : form.price) || 0);
-  const stock = Number(form.stock || 0);
+  const isStockChanged = Number(form.stock || 0) !== Number(saved.stock ?? NaN) || (Boolean(main) && form.variants.some(({ key, stock }) => stock !== saved.variants.find((old) => old.key === key)?.stock));
   const pricing = discountFields(price, main ? '' : form.discount);
   // The crossed-out price stays as it is while the price and the discount are not changed.
   if (!main && saved.originalPrice && saved.price === price && saved.discount === form.discount) pricing.originalPrice = Number(saved.originalPrice);
@@ -107,10 +110,10 @@ const toBody = (form: ProductForm, saved: Saved, mainVariantId: number | null) =
     price,
     ...pricing,
     imageUrl: form.image || null,
-    inStock: stock > 0 || (Boolean(main) && form.variants.some((variant) => Number(variant.stock) > 0)),
-    stockQuantity: stock,
+    inStock: isStockChanged ? Number(form.stock) > 0 || (Boolean(main) && form.variants.some((variant) => Number(variant.stock) > 0)) : undefined,
+    ...stockFields(form.stock, saved.stock),
     sku: form.sku || null,
-    taxPercent: form.hasOwnTax ? Number(form.tax || 0) : null,
+    vatRateId: form.vatRate ? Number(form.vatRate) : null,
     shippingMethod: form.isFree ? 'free' : null,
     mainVariantId,
     status: form.status
@@ -130,6 +133,7 @@ export const saveProduct = async (form: ProductForm, saved: Saved) => {
   saved.id = product.id;
   saved.slug = product.slug;
   saved.name = product.name;
+  saved.stock = form.stock;
 
   if (JSON.stringify(form.gallery) !== JSON.stringify(saved.gallery)) {
     await send(`/api/products/${saved.id}/images`, 'PUT', { images: form.gallery });
@@ -144,10 +148,13 @@ export const saveProduct = async (form: ProductForm, saved: Saved) => {
   for (const [sortOrder, variant] of variants.entries()) {
     const body = {
       name: variant.name, type: variant.type, price: Number(variant.price), ...discountFields(variant.price, variant.discount),
-      stockQuantity: Number(variant.stock || 0), sku: variant.sku || null, sortOrder
+      ...stockFields(variant.stock, saved.variants.find(({ key }) => key === variant.key)?.stock), sku: variant.sku || null, sortOrder
     };
     const id = idOf(variant);
-    if (id) await send(`/api/products/variants/${id}`, 'PUT', body);
+    if (id) {
+      await send(`/api/products/variants/${id}`, 'PUT', body);
+      saved.variants = saved.variants.map((old) => (old.key === variant.key ? { ...variant, id } : old));
+    }
     else saved.variants = [...saved.variants, { ...variant, id: (await send(`/api/products/${saved.id}/variants`, 'POST', body)).id }];
   }
   const lastMain = idOf(main) ?? null;

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import { formatCurrency } from "@/lib/currency";
 import { useToast } from "@/hooks/use-toast";
 import { apiFetch } from '@/lib/api-client';
 import { showError } from '@/lib/show-error';
+import { showThenRefresh, useApi } from '@/lib/use-api';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
@@ -76,16 +77,21 @@ type SectionItem = {
   } | null;
 };
 
+type Overview = { defs: SectionDef[]; items: Record<string, SectionItem[]> };
+const NO_PRODUCTS: Product[] = [];
+
 export default function HomeSectionsPage() { 
   const { toast } = useToast(); 
   const MAX_UPLOAD_BYTES = 2 * 1024 * 1024; 
   const [viewTab, setViewTab] = useState<"all" | "order">("all");
   const [sectionDefs, setSectionDefs] = useState<SectionDef[]>([]); 
   const [activeTab, setActiveTab] = useState(DEFAULT_SECTION_TABS[0].key); 
-  const [products, setProducts] = useState<Product[]>([]); 
   const [sections, setSections] = useState<Record<string, SectionItem[]>>({}); 
   const [loading, setLoading] = useState(true); 
   const [dialogOpen, setDialogOpen] = useState(false);
+  // The products to choose from are only needed in that window.
+  const { data: products = NO_PRODUCTS, isLoading: isLoadingProducts } = useApi<Product[]>(dialogOpen ? '/api/homepage-sections/choices' : null);
+  const shownOrder = useRef<string[]>([]);
   const [search, setSearch] = useState("");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [deletingSectionId, setDeletingSectionId] = useState<number | null>(null);
@@ -116,84 +122,31 @@ export default function HomeSectionsPage() {
     return (sectionDefs || []).find((def) => def.section_key === activeTab) || null;
   }, [sectionDefs, activeTab]);
 
+  const showAll = ({ defs, items }: Overview) => {
+    const placeOf = (def: SectionDef) => (def.type === "banner" ? 1 : 0);
+    const active = defs.filter((def) => def.section_key && def.is_active !== false);
+    const order = [...active]
+      .sort((a, b) => placeOf(a) - placeOf(b) || Number(a.sort_order || 0) - Number(b.sort_order || 0))
+      .map((def) => def.section_key);
+    setSectionDefs(defs);
+    setSections(items);
+    // An order that is being changed at this moment is not replaced by a fresh answer.
+    const before = shownOrder.current;
+    shownOrder.current = order;
+    setSectionOrderList((current) => (current.length && current.join() !== before.join() ? current : order));
+    const tabs = order.length ? order : DEFAULT_SECTION_TABS.map(({ key }) => key);
+    setActiveTab((current) => (tabs.includes(current) ? current : tabs[0]));
+    setLoading(false);
+  };
+
+  // Everything of the page comes in one answer. What was seen before is there at once.
   const loadAll = async () => {
     try {
-      setLoading(true);
-      const [defsRes, productsRes] = await Promise.all([
-        apiFetch(`${API_BASE_URL}/api/homepage-section-defs?include_inactive=1`),
-        apiFetch(`${API_BASE_URL}/api/products`),
-      ]);
-
-      const defsJson = await defsRes.json().catch(() => ({})); 
-      const defsData = Array.isArray(defsJson?.data) ? defsJson.data : []; 
-      setSectionDefs(defsData); 
-      setSectionOrderList(
-        (defsData || [])
-          .filter((def: any) => def?.section_key && def?.is_active !== false)
-          .slice()
-          .sort((a: any, b: any) => {
-            const aType = a?.type === "banner" ? 1 : 0;
-            const bType = b?.type === "banner" ? 1 : 0;
-            if (aType !== bType) return aType - bType;
-            return Number(a?.sort_order || 0) - Number(b?.sort_order || 0);
-          })
-          .map((def: any) => def.section_key)
-      );
-
-      const productsJson = await productsRes.json();
-      const productsData = productsJson?.data || [];
-      setProducts(productsData);
-
-      const productSectionKeys = (defsData || [])
-        .filter((def: any) => def?.type === 'products' && def?.is_active !== false)
-        .sort((a: any, b: any) => Number(a?.sort_order || 0) - Number(b?.sort_order || 0))
-        .map((def: any) => def.section_key)
-        .filter(Boolean);
-
-      const keysToLoad = productSectionKeys.length 
-        ? productSectionKeys 
-        : DEFAULT_SECTION_TABS.map((s) => s.key); 
-      if (keysToLoad.length > 0 && !keysToLoad.includes(activeTab)) {
-        setActiveTab(keysToLoad[0]);
-      }
-
-      const sectionResponses = await Promise.all( 
-        keysToLoad.map((key: string) => 
-          apiFetch(`${API_BASE_URL}/api/homepage-sections?section=${encodeURIComponent(key)}`) 
-        ) 
-      );
-
-      const sectionEntries: Record<string, SectionItem[]> = {};
-      for (let i = 0; i < keysToLoad.length; i++) {
-        const sectionKey = keysToLoad[i];
-        const response = sectionResponses[i];
-        if (!response.ok) {
-          sectionEntries[sectionKey] = [];
-          continue;
-        }
-        const result = await response.json();
-        sectionEntries[sectionKey] = Array.isArray(result?.data) ? result.data : [];
-      }
-      setSections(sectionEntries);
+      await showThenRefresh<Overview>('/api/homepage-sections/overview', showAll);
     } catch (error) {
-      setSections({});
       showError('Could not load the home sections', error);
     } finally {
       setLoading(false);
-    }
-  };
-
-  const loadSection = async (sectionKey: string) => {
-    try {
-      const response = await apiFetch(`${API_BASE_URL}/api/homepage-sections?section=${sectionKey}`);
-      if (!response.ok) return;
-      const result = await response.json();
-      setSections((prev) => ({
-        ...prev,
-        [sectionKey]: Array.isArray(result?.data) ? result.data : []
-      }));
-    } catch (error) {
-      showError('Could not load this section', error);
     }
   };
 
@@ -208,10 +161,6 @@ export default function HomeSectionsPage() {
     setBannerLinkUrl(String(activeDef.link_url || ''));
     setBannerCtaLabel(String(activeDef.cta_label || ''));
   }, [activeDef?.id]);
-
-  const productMap = useMemo(() => {
-    return new Map(products.map((product) => [product.id, product]));
-  }, [products]);
 
   const selectedKeys = useMemo(() => {
     const current = sections[activeTab] || [];
@@ -269,7 +218,7 @@ export default function HomeSectionsPage() {
         throw new Error(result?.error || "Failed to add product");
       }
 
-      await loadSection(activeTab);
+      await loadAll();
       toast({
         title: "Added",
         description: "Product added to homepage section."
@@ -292,7 +241,7 @@ export default function HomeSectionsPage() {
       if (!response.ok || !result?.success) {
         throw new Error(result?.error || "Failed to remove product");
       }
-      await loadSection(activeTab);
+      await loadAll();
     } catch (error: any) {
       setErrorMessage(error?.message || "Failed to remove product");
     } finally {
@@ -320,7 +269,8 @@ export default function HomeSectionsPage() {
         title: newSectionTitle.trim(), 
         type: newSectionType, 
         is_active: true, 
-        sort_order: defaultSortOrder
+        sort_order: defaultSortOrder,
+        is_new: true
       }; 
  
       const response = await apiFetch(`${API_BASE_URL}/api/homepage-section-defs`, { 
@@ -393,9 +343,10 @@ export default function HomeSectionsPage() {
       setErrorMessage("");
       const defsMap = new Map((sectionDefs || []).map((d) => [d.section_key, d]));
       const keys = (sectionOrderList || []).filter((k) => defsMap.has(k));
-      for (let i = 0; i < keys.length; i++) {
-        const def = defsMap.get(keys[i]);
-        if (!def) continue;
+      // Only what got another place is saved, all at the same time.
+      await Promise.all(keys.map(async (key, place) => {
+        const def = defsMap.get(key)!;
+        if (def.sort_order === place) return;
         const payload = {
           section_key: def.section_key,
           title: def.title,
@@ -405,7 +356,7 @@ export default function HomeSectionsPage() {
           link_url: def.link_url ?? null,
           cta_label: def.cta_label ?? null,
           card_size: def.card_size ?? null,
-          sort_order: i,
+          sort_order: place,
           is_active: def.is_active !== false,
         };
         const response = await apiFetch(`${API_BASE_URL}/api/homepage-section-defs`, {
@@ -417,7 +368,7 @@ export default function HomeSectionsPage() {
         if (!response.ok || !result?.success) {
           throw new Error(result?.error || "Failed to save section order");
         }
-      }
+      }));
       await loadAll();
       toast({ title: "Saved", description: "Section order updated." });
     } catch (error: any) {
@@ -694,7 +645,7 @@ export default function HomeSectionsPage() {
                                     {availableProducts.length === 0 ? (
                                       <TableRow>
                                         <TableCell colSpan={4} className="text-sm text-muted-foreground">
-                                          No available products.
+                                          {isLoadingProducts ? 'Loading products...' : 'No available products.'}
                                         </TableCell>
                                       </TableRow>
                                     ) : (
@@ -814,7 +765,7 @@ export default function HomeSectionsPage() {
                     </TableHeader>
                     <TableBody>
                       {currentItems.map((item) => {
-                        const product = item.product || productMap.get(item.product_id);
+                        const product = item.product;
                         return (
                           <TableRow key={item.id}>
                             <TableCell className="font-medium">{product?.name || "Unknown product"}</TableCell>

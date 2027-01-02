@@ -1,3 +1,5 @@
+import { shrinkPicture } from './shrink-picture.ts';
+
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 
 const TOKEN_KEY = 'admin_token';
@@ -44,6 +46,9 @@ export async function apiFetch(input: string, init: RequestInit = {}): Promise<R
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
+
+  const file = init.body instanceof FormData ? init.body.get('file') : null;
+  if (file instanceof File) (init.body as FormData).set('file', await shrinkPicture(file));
 
   const response = await fetch(input, { ...init, headers });
   if (init.method && init.method !== 'GET') forgetSame(input);

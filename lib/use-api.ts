@@ -30,6 +30,16 @@ export const preload = (path: string) => {
 };
 
 /**
+ * For pages that keep their own copy of a list: shows what was seen before at once, and again when the fresh answer is there.
+ * Not for forms: a fresh answer would replace what is being typed.
+ */
+export const showThenRefresh = async <T,>(path: string, show: (data: T) => void) => {
+  const known = readRemembered(path);
+  if (known) show(known.data as T);
+  show((await ask(path)).data as T);
+};
+
+/**
  * Data of the backend. What was seen before is on the screen at once, and is checked again behind it.
  * `data` is undefined until the first answer: that is "loading", not "nothing found".
  */

@@ -1,4 +1,4 @@
-import { choose, confirm, expect, logIn, nextStep, picture, practice, row, test, toast } from './helpers';
+import { BACKEND, choose, confirm, expect, logIn, nextStep, picture, practice, row, test, toast } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await practice.reset();
@@ -60,7 +60,7 @@ test('subcategory: add, change, delete', async ({ page }) => {
   await page.goto('/admin/categories/1');
   await page.getByRole('button', { name: 'Add Subcategory' }).first().click();
   await page.getByLabel('Subcategory Name').fill('Flour');
-  await page.locator('main input[type=file]').setInputFiles(picture());
+  await page.getByRole('dialog').locator('input[type=file]').setInputFiles(picture());
   await toast(page, /uploaded/i);
   await page.getByRole('button', { name: /^(Add|Save|Create)( Subcategory)?$/ }).last().click();
   await expect(page.getByText('Flour', { exact: true })).toBeVisible();
@@ -104,6 +104,7 @@ test('product: add with pictures and choices, change, delete', async ({ page }) 
   await expect(page.getByText('Added Variants (2)')).toBeVisible();
   await nextStep(page);
   await page.getByRole('button', { name: 'Save Product' }).click();
+  await confirm(page, 'Publish');
   await toast(page, /created/i);
   await expect(page).toHaveURL(/\/admin\/products$/);
 
@@ -214,6 +215,7 @@ test('products: publish one from the menu and more at once, a product without a 
   await expect(row(page, one.name)).toBeVisible();
   await page.getByRole('button', { name: `More for ${one.name}` }).click();
   await page.getByRole('menuitem', { name: 'Publish' }).click();
+  await confirm(page, 'Publish');
   await expect.poll(() => stateOf(one.id)).toBe('active');
   await expect(row(page, one.name)).toHaveCount(0);
 
@@ -325,15 +327,19 @@ test('special product: add, change, delete', async ({ page }) => {
   await page.locator('main').getByLabel(/^Price/).fill('16');
   await page.locator('main input[type=file]').setInputFiles(picture());
   await toast(page, /uploaded/i);
+  await choose(page, 'VAT rate', '12% · Middle');
   await page.getByRole('button', { name: 'Save Product' }).click();
+  await confirm(page, 'Publish');
   await toast(page, /created|added/i);
   const added = await newest('special_products');
-  expect(added).toMatchObject({ name: 'Biryani Box', price: 16, category_id: 1 });
+  expect(added).toMatchObject({ name: 'Biryani Box', price: 16, category_id: 1, vat_rate_id: 2 });
 
   await page.goto(`/admin/special-products/edit/${added.id}`);
   await expect(page.getByLabel('Product Name')).toHaveValue('Biryani Box');
   await page.locator('main').getByLabel(/^Price/).fill('17.5');
   await page.getByRole('button', { name: 'Save Changes' }).click();
+  await expect(page.getByRole('alertdialog')).toContainText('€16.00 → €17.50');
+  await confirm(page, 'Save changes');
   await toast(page, /updated|saved/i);
   expect((await practice.row('special_products', added.id))?.price).toBe(17.5);
 
@@ -345,44 +351,142 @@ test('special product: add, change, delete', async ({ page }) => {
   expect(await practice.row('special_products', added.id)).toBeUndefined();
 });
 
+test('subcategories in one list: add, change, delete', async ({ page, allow }) => {
+  allow(/^4\d\d DELETE/);
+  await page.goto('/admin/subcategories');
+  await expect(row(page, 'Rice')).toContainText('Food');
+  await page.getByRole('button', { name: 'Add Subcategory' }).click();
+  await page.getByLabel('Name').fill('Chips');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Choose a category.');
+  await choose(page, 'Category', 'Food');
+  await page.getByLabel('Picture').setInputFiles(picture());
+  await toast(page, 'Picture uploaded');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Subcategory added');
+  const added = await newest('subcategories');
+  expect(added).toMatchObject({ name: 'Chips', slug: 'chips', category_id: 1 });
+  await page.getByRole('button', { name: 'Edit Chips' }).click();
+  await page.getByLabel('Name').fill('Banana chips');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Subcategory saved');
+  expect(await practice.row('subcategories', added.id)).toMatchObject({ name: 'Banana chips', slug: 'chips', category_id: 1, image_url: added.image_url });
+  await page.getByRole('button', { name: 'Delete Rice' }).click();
+  await confirm(page, 'Delete');
+  await toast(page, 'The subcategory was not deleted');
+  await page.getByRole('button', { name: 'Delete Banana chips' }).click();
+  await confirm(page, 'Delete');
+  await toast(page, 'Subcategory deleted');
+  expect(await practice.row('subcategories', added.id)).toBeUndefined();
+});
+
 test('coupon: add, change, delete', async ({ page }) => {
   await page.goto('/admin/coupons/add');
   await page.getByLabel('Coupon Code').fill('SPRING');
   await page.getByLabel('Discount Value').fill('15');
   await page.getByRole('button', { name: 'Create Coupon' }).click();
-  await toast(page, 'Fill in the code, the discount and the expiry date.');
-  await page.getByRole('button', { name: 'Pick a date' }).click();
-  await page.getByRole('button', { name: 'Go to the Next Month' }).click();
-  await page.getByRole('gridcell').getByRole('button').filter({ hasText: /^15$/ }).click();
-  await page.keyboard.press('Escape');
+  await toast(page, 'Fill in the end date.');
+  await page.getByLabel('End Date').fill('2098-05-15');
+  await page.getByLabel('Meals (Tulsi Rasoi)').click();
+  await page.getByLabel('Products with a discount (Tulsi Deals)').click();
+  await choose(page, 'Categories', 'Only chosen categories');
   await page.getByRole('button', { name: 'Create Coupon' }).click();
+  await toast(page, 'Choose at least one category');
+  await page.getByRole('group', { name: 'Chosen categories' }).getByText('Food', { exact: true }).click();
+  await page.getByLabel('Minimum Order').fill('40');
+  await choose(page, 'Customers', 'First order only');
+  await page.getByRole('button', { name: 'Create Coupon' }).click();
+  for (const rule of ['15% off', 'Until 15 May 2098', 'From €40.00', 'First order only', 'No meals', 'No Tulsi Deals', 'Only Food']) await expect(page.getByRole('alertdialog')).toContainText(rule);
+  await confirm(page, 'Add coupon');
   await toast(page, 'Coupon added');
+  await expect(page).toHaveURL(/\/admin\/coupons$/);
   const added = await newest('coupons');
-  expect(added).toMatchObject({ code: 'SPRING', discount_type: 'percentage', discount_value: 15, status: 'active' });
+  expect(added).toMatchObject({
+    code: 'SPRING', discount_type: 'percentage', discount_value: 15, status: 'active', for_products: true, for_meals: false, for_deals: false,
+    category_ids: [1], min_subtotal: 40, first_order_only: true, is_personal: false
+  });
 
   await page.goto(`/admin/coupons/edit/${added.id}`);
   await expect(page.getByLabel('Coupon Code')).toHaveValue('SPRING');
   await choose(page, 'Discount Type', 'Fixed Amount (EUR)');
   await page.getByRole('button', { name: 'Save Changes' }).click();
+  await confirm(page, 'Save changes');
   await toast(page, 'Coupon saved');
-  expect(await practice.row('coupons', added.id)).toMatchObject({ discount_type: 'fixed', expiry_date: added.expiry_date });
+  expect(await practice.row('coupons', added.id)).toMatchObject({ discount_type: 'fixed', expiry_date: added.expiry_date, min_subtotal: 40, category_ids: [1] });
 
-  await expect(row(page, 'SPRING')).toBeVisible();
-  await row(page, 'SPRING').getByRole('button', { name: 'Delete' }).click();
+  await row(page, 'SPRING').getByRole('button', { name: 'Switch SPRING off' }).click();
+  await confirm(page, 'Switch off');
+  await toast(page, 'Coupon switched off');
+  expect((await practice.row('coupons', added.id))?.status).toBe('inactive');
+  await row(page, 'SPRING').getByRole('button', { name: 'Delete SPRING' }).click();
   await confirm(page, /Delete/);
   await toast(page, 'Coupon deleted');
   expect(await practice.row('coupons', added.id)).toBeUndefined();
 });
 
+test('coupons: several at once', async ({ page }) => {
+  await page.goto('/admin/coupons');
+  for (const code of ['FIXED', 'OLD']) await page.getByLabel(`Select ${code}`).click();
+  await page.getByRole('region', { name: 'Chosen coupons' }).getByRole('button', { name: 'Switch off' }).click();
+  await confirm(page, 'Switch off');
+  await toast(page, '2 coupons switched off');
+  const all = await practice.rows('coupons');
+  expect(all.filter(({ code }) => ['FIXED', 'OLD'].includes(code)).map(({ status }) => status)).toEqual(['inactive', 'inactive']);
+  expect(all.find(({ code }) => code === 'TEN')?.status).toBe('active');
+});
+
+test('welcome offer: make the code, switch it on and off, see and remove subscribers', async ({ page }) => {
+  await page.goto('/admin/welcome-offer');
+  const popup = page.getByRole('region', { name: 'Pop-up' });
+  await popup.getByRole('switch').click();
+  await toast(page, 'First make or choose the code');
+  await page.getByRole('button', { name: 'Make welcome code' }).click();
+  await expect(page.getByLabel('Discount Value')).toHaveValue('5');
+  await expect(page.getByLabel('Minimum Order')).toHaveValue('40');
+  await expect(page.getByLabel('Valid for (days)')).toHaveValue('30');
+  await page.getByRole('button', { name: 'Create Coupon' }).click();
+  await confirm(page, 'Add coupon');
+  await toast(page, 'The pop-up uses this code');
+  await expect(popup).toContainText('WELCOME · 5%');
+  await popup.getByRole('button', { name: 'Edit pop-up' }).click();
+  await page.getByLabel('Title').fill('Hello there');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await toast(page, 'Welcome offer saved');
+  await popup.getByRole('switch').click();
+  await confirm(page, 'Switch on');
+  await toast(page, 'Pop-up switched on');
+  expect((await practice.rows('welcome_offer'))[0]).toMatchObject({ is_active: true, title: 'Hello there' });
+
+  for (const email of ['one@mail.test', 'two@mail.test']) {
+    await fetch(`${BACKEND}/api/newsletter`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
+  }
+  await page.reload();
+  await expect(row(page, 'one@mail.test')).toContainText('WELCOME-');
+  await expect(row(page, 'one@mail.test')).toContainText('Sent');
+  await page.getByLabel('Select one@mail.test').click();
+  await page.getByRole('button', { name: 'Remove from newsletter' }).click();
+  await confirm(page, 'Remove');
+  await toast(page, '1 removed from the newsletter');
+  await expect(row(page, 'one@mail.test')).toContainText('No');
+  await page.getByLabel('Search by email').fill('two');
+  await expect(row(page, 'one@mail.test')).toHaveCount(0);
+  const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download newsletter list' }).click()]);
+  expect(file.suggestedFilename()).toBe('newsletter.csv');
+  await popup.getByRole('switch').click();
+  await confirm(page, 'Switch off');
+  await toast(page, 'Pop-up switched off');
+});
+
 test('price plan: add, change, delete', async ({ page }) => {
   await page.goto('/admin/pricing/add');
-  await page.getByRole('combobox').nth(1).click();
+  await page.locator('main').getByRole('combobox').nth(1).click();
   await page.getByRole('option', { name: /^Saffron/ }).click();
   await page.getByLabel('Normal Price').fill('80');
   await page.getByLabel('Scheduled Price').fill('60');
   await page.getByLabel('Start Time').fill('2030-01-01T10:00');
   await page.getByLabel('End Time').fill('2030-01-05T10:00');
   await page.getByRole('button', { name: 'Save Schedule' }).click();
+  await confirm(page, 'Add plan');
   await toast(page, 'Price plan added');
   const added = await newest('scheduled_pricing');
   expect(added).toMatchObject({ product_id: 2, normal_price: 80, scheduled_price: 60, discount_percent: 25 });
@@ -392,6 +496,7 @@ test('price plan: add, change, delete', async ({ page }) => {
   await expect(page.getByLabel('Start Time')).toHaveValue('2030-01-01T10:00');
   await page.getByLabel('Scheduled Price').fill('40');
   await page.getByRole('button', { name: 'Save Changes' }).click();
+  await confirm(page, 'Save changes');
   await toast(page, 'Price plan saved');
   expect(await practice.row('scheduled_pricing', added.id)).toMatchObject({ scheduled_price: 40, start_at: added.start_at });
 
@@ -400,4 +505,30 @@ test('price plan: add, change, delete', async ({ page }) => {
   await confirm(page, /Delete/);
   await toast(page, /deleted/i);
   expect(await practice.row('scheduled_pricing', added.id)).toBeUndefined();
+});
+
+test('a large picture is made lighter before it is sent', async ({ page }) => {
+  await logIn(page);
+  await page.goto('/admin/categories/add');
+  const large = await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3000;
+    canvas.height = 1000;
+    const pen = canvas.getContext('2d')!;
+    for (let n = 0; n < 6000; n += 1) {
+      pen.fillStyle = `hsl(${n * 37 % 360} 70% 50%)`;
+      pen.fillRect((n * 97) % 3000, (n * 53) % 1000, 40, 40);
+    }
+    return canvas.toDataURL('image/jpeg', 0.95).split(',')[1];
+  });
+  const buffer = Buffer.from(large, 'base64');
+  expect(buffer.length).toBeGreaterThan(300 * 1024);
+  const sent = page.waitForRequest((request) => request.method() === 'POST' && request.url().includes('/upload'));
+  await page.locator('input[type=file]').setInputFiles({ name: 'big.jpg', mimeType: 'image/jpeg', buffer });
+  const request = await sent;
+  expect((await request.response())!.ok()).toBe(true);
+  const { data } = await (await request.response())!.json();
+  expect(data.publicUrl).toMatch(/\.webp$/);
+  const width = await page.evaluate(async (url) => { const picture = new Image(); picture.src = url; await picture.decode(); return picture.naturalWidth; }, data.publicUrl);
+  expect(width).toBe(2000);
 });

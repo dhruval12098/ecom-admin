@@ -1,4 +1,5 @@
 import { formatCurrency } from '@/lib/currency';
+import { vatLines } from '@/lib/vat';
 
 /** HTML in which every value is shown as plain text. Names and notes come from customers and must never act as code. */
 class Html {
@@ -115,10 +116,10 @@ export const receiptHtml = (order: any, { status, paymentLine }: { status: strin
                   <td>Subtotal</td>
                   <td class="right">${formatCurrency(order.subtotal || 0)}</td>
                 </tr>
-                <tr>
+                ${order.prices_include_vat ? '' : html`<tr>
                   <td>Tax</td>
                   <td class="right">${formatCurrency(order.tax_amount || 0)}</td>
-                </tr>
+                </tr>`}
                 <tr>
                   <td>Delivery</td>
                   <td class="right">${formatCurrency(order.shipping_fee || 0)}</td>
@@ -131,6 +132,7 @@ export const receiptHtml = (order: any, { status, paymentLine }: { status: strin
                   <td>Total</td>
                   <td class="right">${formatCurrency(order.total_amount || 0)}</td>
                 </tr>
+                ${vatLines(order).map(([name, amount]) => html`<tr><td class="muted">${name}</td><td class="right muted">${amount}</td></tr>`)}
                 <tr>
                   <td>Payment Method</td>
                   <td class="right">${paymentLine}</td>

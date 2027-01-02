@@ -5,16 +5,17 @@ import { Button } from '@/components/ui/button';
 import { formatCurrency } from '@/lib/currency';
 import type { CategoryNode } from '@/lib/product-list';
 import { cn } from '@/lib/utils';
+import type { VatRate } from '@/lib/vat';
 import { mainOf, oldPrice, type ProductForm } from './product-data';
 import { Panel } from './product-form';
 
 type Props = {
-  form: ProductForm; category?: CategoryNode; shopTax: string; missing: { step: number; text: string }[];
+  form: ProductForm; category?: CategoryNode; vatRate?: VatRate; missing: { step: number; text: string }[];
   onStep: (step: number) => void; onStatus: (status: ProductForm['status']) => void;
 };
 
 /** Everything that was filled in, on one screen, with the choice to publish or not. */
-export function ProductReview({ form, category, shopTax, missing, onStep, onStatus }: Props) {
+export function ProductReview({ form, category, vatRate, missing, onStep, onStatus }: Props) {
   const main = form.hasVariants ? mainOf(form) : undefined;
   const price = main?.price || form.price;
   const crossedOut = oldPrice(price, main ? main.discount : form.discount);
@@ -50,7 +51,7 @@ export function ProductReview({ form, category, shopTax, missing, onStep, onStat
           <Line name={main ? 'Variants' : 'Stock'} onEdit={() => onStep(2)}>
             {main ? form.variants.map((variant) => `${variant.name}: ${formatCurrency(Number(variant.price))}, ${variant.stock || 0} in stock`).join(' · ') : `${stock} in stock`}
           </Line>
-          <Line name="Delivery and VAT" onEdit={() => onStep(2)}>{form.isFree ? 'Free shipping' : 'Standard shipping'} · {form.hasOwnTax ? form.tax || 0 : shopTax}% VAT</Line>
+          <Line name="Delivery and VAT" onEdit={() => onStep(2)}>{form.isFree ? 'Free shipping' : 'Standard shipping'} · {vatRate ? `${Number(vatRate.percentage)}% VAT, included in the price` : 'VAT'}</Line>
         </dl>
       </Panel>
 

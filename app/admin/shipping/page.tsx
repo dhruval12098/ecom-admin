@@ -1,6 +1,7 @@
 ﻿"use client";
 
 import { Button } from '@/components/ui/button';
+import { askFirst } from '@/components/ui/ask-first';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -10,6 +11,7 @@ import { Separator } from '@/components/ui/separator';
 import { Switch } from '@/components/ui/switch';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { useEffect, useMemo, useState, Dispatch, SetStateAction } from 'react';
+import { showThenRefresh } from '@/lib/use-api';
 import { useToast } from '@/hooks/use-toast';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
@@ -55,11 +57,10 @@ export default function ShippingPage() {
     const fetchZones = async () => {
       try {
         setIsLoadingZones(true);
-        const response = await apiFetch(`${API_BASE_URL}/api/delivery-zones`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setDeliveryZones(result.data);
-        }
+        await showThenRefresh<unknown[]>('/api/delivery-zones', (zones) => {
+          setDeliveryZones(zones);
+          setIsLoadingZones(false);
+        });
       } catch (e) {
         showError('Could not load the delivery zones', e);
       } finally {
@@ -72,11 +73,7 @@ export default function ShippingPage() {
   useEffect(() => {
     const loadCategories = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/categories/tree`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setCategories(result.data);
-        }
+        await showThenRefresh<unknown[]>('/api/categories/tree', setCategories);
       } catch (e) {
         showError('Could not load the categories', e);
       }
@@ -87,11 +84,7 @@ export default function ShippingPage() {
   useEffect(() => {
     const loadSpecialCategories = async () => {
       try {
-        const response = await apiFetch(`${API_BASE_URL}/api/special-categories`);
-        const result = await response.json();
-        if (result.success && Array.isArray(result.data)) {
-          setSpecialCategories(result.data);
-        }
+        await showThenRefresh<unknown[]>('/api/special-categories', setSpecialCategories);
       } catch (e) {
         showError('Could not load the special categories', e);
       }
@@ -156,6 +149,12 @@ export default function ShippingPage() {
   };
 
   const handleZoneSave = async () => {
+    const old = deliveryZones.find((zone) => zone.id === zoneDraft.id);
+    const show = (value: unknown) => (value === null || value === undefined || value === '' ? 'none' : `€${Number(value).toFixed(2)}`);
+    const changes = old ? ([['delivery_fee', 'Delivery fee'], ['conditional', 'Free delivery from'], ['min_order_amount', 'Minimum order']] as const)
+      .filter(([key]) => show(old[key]) !== show(zoneDraft[key])).map(([key, name]) => `${name}: ${show(old[key])} → ${show(zoneDraft[key])}`) : [];
+    if (old && Boolean(old.active) !== Boolean(zoneDraft.active)) changes.push(zoneDraft.active ? 'You deliver there again.' : 'You no longer deliver there.');
+    if (changes.length && !(await askFirst({ title: 'Change this delivery zone?', text: 'New orders use it at once.', changes, yes: 'Save changes' }))) return;
     try {
       if (zoneDraft.id) {
         const response = await apiFetch(`${API_BASE_URL}/api/delivery-zones/${zoneDraft.id}`, {
@@ -164,9 +163,8 @@ export default function ShippingPage() {
           body: JSON.stringify(zoneDraft)
         });
         const result = await response.json();
-        if (result.success) {
-          setDeliveryZones((prev) => prev.map((z) => (z.id === zoneDraft.id ? result.data : z)));
-        }
+        if (!result.success) throw new Error(result.error || 'The server refused this.');
+        setDeliveryZones((prev) => prev.map((z) => (z.id === zoneDraft.id ? result.data : z)));
       } else {
         const response = await apiFetch(`${API_BASE_URL}/api/delivery-zones`, {
           method: 'POST',
@@ -174,9 +172,8 @@ export default function ShippingPage() {
           body: JSON.stringify(zoneDraft)
         });
         const result = await response.json();
-        if (result.success) {
-          setDeliveryZones((prev) => [...prev, result.data]);
-        }
+        if (!result.success) throw new Error(result.error || 'The server refused this.');
+        setDeliveryZones((prev) => [...prev, result.data]);
       }
       setZoneDialogOpen(false);
       toast({ title: 'Saved', description: 'Delivery zone updated.' });
@@ -204,6 +201,7 @@ export default function ShippingPage() {
   };
 
   const saveExcludedCategories = async () => {
+    if (!(await askFirst({ title: 'Change who gets free delivery?', text: 'Orders with a product from the chosen categories pay for delivery.', yes: 'Save changes' }))) return;
     try {
       setIsSavingExclusions(true);
       const response = await apiFetch(`${API_BASE_URL}/api/settings`, {
@@ -255,6 +253,7 @@ export default function ShippingPage() {
           return;
         }
       }
+      if (!(await askFirst({ title: 'Change the delivery days?', text: 'Customers can only order and choose delivery at these times.', yes: 'Save changes' }))) return;
       const response = await apiFetch(`${API_BASE_URL}/api/settings`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },

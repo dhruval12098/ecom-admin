@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import { showThenRefresh } from '@/lib/use-api';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import Link from 'next/link';
@@ -30,27 +31,22 @@ export default function CustomerDetailsPage() {
           throw new Error('Invalid customer id');
         }
 
-        const [customersRes, ordersRes, addressesRes] = await Promise.all([
-          apiFetch(`${API_BASE_URL}/api/customers`),
-          apiFetch(`${API_BASE_URL}/api/orders?customerId=${customerId}`),
-          apiFetch(`${API_BASE_URL}/api/customer-addresses?customerId=${customerId}`)
+        // What was seen before is shown at once, as soon as all three parts are there. Never "0 orders" while they are still on their way.
+        const waiting = new Set(['customer', 'orders', 'addresses']);
+        const shown = (part: string) => {
+          waiting.delete(part);
+          if (waiting.size === 0) setIsLoading(false);
+        };
+        await Promise.all([
+          showThenRefresh<{ id: unknown }[]>('/api/customers', (all) => {
+            const found = all.find((item) => Number(item.id) === customerId);
+            if (!found) throw new Error('Customer not found');
+            setCustomer(found);
+            shown('customer');
+          }),
+          showThenRefresh<unknown[]>(`/api/orders?customerId=${customerId}`, (list) => { setOrders(list ?? []); shown('orders'); }),
+          showThenRefresh<unknown[]>(`/api/customer-addresses?customerId=${customerId}`, (list) => { setAddresses(list ?? []); shown('addresses'); })
         ]);
-
-        const [customersJson, ordersJson, addressesJson] = await Promise.all([
-          customersRes.json(),
-          ordersRes.json(),
-          addressesRes.json()
-        ]);
-
-        if (!customersJson?.success) throw new Error(customersJson?.error || 'Failed to fetch customer');
-        const found = (Array.isArray(customersJson?.data) ? customersJson.data : []).find(
-          (item: any) => Number(item.id) === customerId
-        );
-        if (!found) throw new Error('Customer not found');
-
-        setCustomer(found);
-        setOrders(Array.isArray(ordersJson?.data) ? ordersJson.data : []);
-        setAddresses(Array.isArray(addressesJson?.data) ? addressesJson.data : []);
       } catch (err: any) {
         setError(err?.message || 'Failed to load customer details');
       } finally {

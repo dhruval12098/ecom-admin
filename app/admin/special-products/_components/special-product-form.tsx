@@ -16,6 +16,10 @@ import { format } from 'date-fns';
 import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/api-client';
 import { showError } from '@/lib/show-error';
+import { formatCurrency } from '@/lib/currency';
+import { rateName, useVatRates } from '@/lib/vat';
+import { VatRateSelect } from '@/components/admin/vat-rate-select';
+import { askFirst } from '@/components/ui/ask-first';
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'http://localhost:3001';
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024;
@@ -54,6 +58,7 @@ type SpecialProduct = {
   pickup_time?: string | null;
   cutoff_time?: string | null;
   bulk_order_limit?: number | null;
+  vat_rate_id?: number | null;
   status?: string | null;
 };
 
@@ -72,6 +77,7 @@ export default function SpecialProductForm({
 }: Props) {
   const { toast } = useToast();
   const router = useRouter();
+  const { rateOf } = useVatRates();
   const [isSaving, setIsSaving] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
 
@@ -110,6 +116,7 @@ export default function SpecialProductForm({
             initialProduct.bulk_order_limit !== null && initialProduct.bulk_order_limit !== undefined
               ? String(initialProduct.bulk_order_limit)
               : '',
+          vatRate: initialProduct.vat_rate_id ? String(initialProduct.vat_rate_id) : '',
           status: initialProduct.status || 'active'
         };
       }
@@ -128,6 +135,7 @@ export default function SpecialProductForm({
         pickupTime: '',
         cutoffTime: '',
         bulkOrderLimit: '',
+        vatRate: '',
         status: 'active'
       };
     };
@@ -256,6 +264,17 @@ export default function SpecialProductForm({
       return;
     }
     if (isSaving) return;
+    const old = buildInitialState();
+    const isPublishing = formData.status === 'active' && (mode === 'add' || old.status !== 'active');
+    const [oldRate, rate] = [rateOf(old.vatRate), rateOf(formData.vatRate)];
+    const changes = formData.status !== 'active' ? [] : isPublishing ? [`Price: ${formatCurrency(Number(formData.price))}`] : [
+      Number(old.price) !== Number(formData.price) && `Price: ${formatCurrency(Number(old.price))} → ${formatCurrency(Number(formData.price))}`,
+      oldRate && rate && oldRate !== rate && `VAT: ${rateName(oldRate)} → ${rateName(rate)}`
+    ].filter((line) => typeof line === 'string');
+    if (changes.length && !(await askFirst({
+      title: isPublishing ? `Publish ${formData.name}?` : `Change ${formData.name} in the shop?`, text: isPublishing ? 'Customers can see and order it at once.' : undefined,
+      changes, yes: isPublishing ? 'Publish' : 'Save changes'
+    }))) return;
     setIsSaving(true);
     try {
       const basePrice = Number(formData.price || 0);
@@ -280,6 +299,7 @@ export default function SpecialProductForm({
         pickup_time: (formData as any).pickupTime || null,
         cutoff_time: formData.cutoffTime || null,
         bulk_order_limit: formData.bulkOrderLimit ? Number(formData.bulkOrderLimit) : null,
+        vatRateId: formData.vatRate ? Number(formData.vatRate) : null,
         status: formData.status || 'active'
       };
       const url =
@@ -440,8 +460,15 @@ export default function SpecialProductForm({
                     value={formData.price}
                     onChange={handleChange}
                     placeholder="12.50"
+                    min="0"
+                    step="0.01"
                     required
                   />
+                  <p className="text-xs text-muted-foreground mt-1">What the customer pays, with VAT in it.</p>
+                </div>
+                <div>
+                  <label htmlFor="vat-rate" className="block text-sm font-medium text-foreground mb-2">VAT rate</label>
+                  <VatRateSelect id="vat-rate" value={formData.vatRate} onChange={(vatRate) => setFormData((prev) => ({ ...prev, vatRate }))} />
                 </div>
                 <div>
                   <label htmlFor="discount" className="block text-sm font-medium text-foreground mb-2">Discount (%)</label>

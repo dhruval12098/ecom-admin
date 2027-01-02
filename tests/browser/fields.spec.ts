@@ -19,12 +19,12 @@ const FORMS: Form[] = [
   { name: 'label of a special category', path: 'special-categories/edit/1', area: (page) => page.locator('main div.grid').filter({ has: page.locator('#label-name-1') }).last(), save: 'Save', least: 3 },
   { name: 'special subcategory', path: 'special-categories/1', open: (page) => press(page, 'Edit'), save: /^Save/, inWindow: true, least: 1 },
   { name: 'special product', path: 'special-products/edit/1', save: 'Save Changes', least: 8 },
-  { name: 'coupon', path: 'coupons/edit/1', save: /^(Save|Update)/, least: 5 },
+  { name: 'coupon', path: 'coupons/edit/1', save: 'Save Changes', inWindow: true, skip: /^(normal products|categories)$/i, least: 11 },
   { name: 'price plan', path: 'pricing/edit/1', save: /^(Save|Update)/, least: 4 },
   { name: 'hero banner', path: 'content/hero/1', save: 'Save Changes', skip: /selector/i, least: 1 },
   { name: 'trend', path: 'content/trends/1', save: 'Save Changes', skip: /selector/i, least: 3 },
   { name: 'offer bar', path: 'content?tab=offer', save: /^Save/, least: 2 },
-  { name: 'our story', path: 'about/our-story', save: 'Save Changes', sure: 'Save Changes', least: 1 },
+  { name: 'our story', path: 'about/our-story', save: 'Save Changes', least: 1 },
   { name: 'founder', path: 'about/founders', save: 'Save All Changes', least: 3 },
   { name: 'leader', path: 'about/leadership', open: (page) => press(page, 'Edit'), save: /^Save/, least: 3 },
   { name: 'contact details', path: 'contact/business-info', save: 'Save Business Info', least: 4 },
@@ -49,6 +49,12 @@ const onSteps = async <T,>(page: Page, steps: string[] | undefined, act: () => P
   return all;
 };
 
+/** Some saves are noticed by customers, and ask first. */
+const sayYes = async (page: Page) => {
+  const question = page.getByRole('alertdialog');
+  await question.waitFor({ timeout: 700 }).then(() => question.getByRole('button').last().click(), () => {});
+};
+
 for (const form of FORMS) {
   test(`every field is saved and comes back: ${form.name}`, async ({ page }) => {
     await practice.reset();
@@ -70,7 +76,7 @@ for (const form of FORMS) {
     const typed = await readAll();
     const saved = page.waitForResponse((response) => ['PUT', 'POST', 'PATCH'].includes(response.request().method()), { timeout: 8_000 });
     await area.getByRole('button', { name: form.save }).last().click();
-    if (form.sure) await page.getByRole('alertdialog').getByRole('button', { name: form.sure }).click();
+    await sayYes(page);
     const answer = await saved.catch(async () => { throw new Error(`Nothing was sent. Fields: ${await area.locator(':invalid').evaluateAll((all) => all.map((node) => node.id || node.tagName).join(', '))}. Messages: ${(await page.locator('[role=region] li').allInnerTexts()).join(' | ')}`); });
     expect(answer.ok(), `${answer.status()} ${answer.ok() ? '' : await answer.text()}`).toBe(true);
     await expect(page.locator('[role=region] li').first()).toBeVisible();
@@ -110,6 +116,7 @@ for (const { name, path, table, category, steps, save, least } of [
     const typed = await read();
     if (steps) await nextStep(page);
     await page.getByRole('button', { name: save }).first().click();
+    await sayYes(page);
     await toast(page, /created|added/i);
     const added = await newest(table);
     await page.goto(`/admin/${path}/edit/${added.id}`);
@@ -139,6 +146,7 @@ test('every field of a product variant is saved', async ({ page }) => {
   const typed = await readFields(area);
   await area.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('button', { name: 'Update Product' }).first().click();
+  await sayYes(page);
   await toast(page, /updated/i);
   await open();
   await expect.poll(() => readFields(area)).toEqual(typed);

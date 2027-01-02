@@ -39,14 +39,9 @@
       "count": 3
     }
   },
-  "app/admin/coupons/page.tsx": {
-    "@typescript-eslint/no-explicit-any": {
-      "count": 2
-    }
-  },
   "app/admin/customers/[id]/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 5
+      "count": 4
     }
   },
   "app/admin/customers/page.tsx": {
@@ -59,10 +54,10 @@
   },
   "app/admin/home-sections/page.tsx": {
     "@typescript-eslint/no-explicit-any": {
-      "count": 17
+      "count": 9
     },
     "react-hooks/set-state-in-effect": {
-      "count": 2
+      "count": 1
     }
   },
   "app/admin/inventory/[id]/page.tsx": {

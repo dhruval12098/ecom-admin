@@ -116,8 +116,7 @@ export default function InventoryDetailPage() {
           type: variant.type,
           price: Number(variant.price || 0),
           stockQuantity: Number(editVariantStock || 0),
-          sku: variant.sku || null,
-          sortOrder: variant.sort_order ?? 0
+          stockWas: Number(variant.stock_quantity ?? variant.stockQuantity ?? 0)
         })
       });
       const json = await res.json();
@@ -157,6 +156,7 @@ export default function InventoryDetailPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           stockQuantity: Number(editBaseStock || 0),
+          stockWas: Number(product?.stock_quantity ?? 0),
           lowStockLevel: Number(editMinLevel || 0)
         })
       });
